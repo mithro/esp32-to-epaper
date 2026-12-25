@@ -1,0 +1,57 @@
+# esp32-to-epaper
+
+> [!CAUTION]
+> **AI in use, use at own risk.**
+
+A **Waveshare 5.65inch e-Paper Module (F)** (600 x 448 pixels, 7 colours) on an
+**ESP32-C3 SuperMini** or a **Raspberry Pi Zero**.
+
+## Status
+
+| Step | State |
+|---|---|
+| 1. Wiring diagrams | drawn |
+| 2. Test firmware for the ESP32-C3 | builds and passes its host tests, **not yet run on hardware** |
+| 3. Wiring, firmware and screen confirmed on the bench | not started |
+| 4. What the screen will show | not decided |
+
+## Wiring
+
+[docs/wiring.md](docs/wiring.md) has the wire tables.
+
+| ESP32-C3 SuperMini | Raspberry Pi Zero |
+|---|---|
+| ![Screen to ESP32-C3 SuperMini](docs/images/wiring-esp32-c3-supermini.svg) | ![Screen to Raspberry Pi Zero](docs/images/wiring-pi-zero.svg) |
+
+## Test firmware
+
+![The test picture](docs/images/test-picture.png)
+
+[firmware/README.md](firmware/README.md) says how to build it, write it to the
+board and read the result.
+
+## The screen
+
+[docs/screen.md](docs/screen.md) covers the parts, the limits that Waveshare
+sets and which software supports the screen.
+
+## Regenerating the drawings
+
+The scripts need only [uv](https://docs.astral.sh/uv/):
+
+```
+uv run scripts/draw_wiring.py
+```
+
+## Licence
+
+Apache 2.0. See [LICENSE](LICENSE). Two pictures in `scripts/img/`, which the
+drawings embed, are **not covered by it**: they are shops' product pictures.
+
+| Picture | Source |
+|---|---|
+| `esp32_top.png` | ProtoSupplies' picture of the ESP32-C3 SuperMini, straightened |
+| `pi.png` | A product picture of the Raspberry Pi Zero W, source not recorded |
+| `screen_back.jpg` | Own photo of the screen board, straightened and cut out |
+
+Replace the first two with own photos before making this repository public.
