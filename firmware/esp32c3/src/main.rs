@@ -1,17 +1,23 @@
 //! Test firmware for a Waveshare 5.65inch e-Paper Module (F) on an ESP32-C3 SuperMini.
 //!
-//! It checks the BUSY wire, draws one test picture, puts the panel to sleep and
-//! then only reports. It never refreshes by itself again: Waveshare asks for at
-//! least 180 s between refreshes and for the panel not to be left powered.
+//! It checks the BUSY wire, then clears and redraws the colours three times to
+//! work a panel that has been stored for long. The colour bars sit elsewhere each
+//! time, so that each part of the panel is driven through different colours. One
+//! more picture tells the panel that it is 4 degrees C cooler than it measures,
+//! to show whether its choice of drive waveform is what limits the colours.
 //!
-//! - Log: the board's own USB port. The result repeats every 10 s, so it can be
+//! Waveshare asks for at least 180 s between refreshes and for the panel not to be
+//! left powered, so it sleeps for that long between pictures. Then it only reports.
+//!
+//! - Log: the board's own USB port. The state repeats every 10 s, so it can be
 //!   read by connecting at any time.
-//! - BOOT button: draws the next picture (all white, then the test picture
-//!   again), no sooner than 180 s after the last refresh.
+//! - BOOT button: starts the run again when it has finished or failed.
 //! - Blue LED: on while drawing, a short blink every 2 s when all is well, fast
 //!   blinking after a fault.
 #![no_std]
 #![no_main]
+
+use core::fmt::Write;
 
 use embedded_hal::spi::SpiBus;
 use epd5in65f::{Bus, Color, Error, Frame, Panel, Refresh, pattern};
@@ -37,6 +43,42 @@ esp_bootloader_esp_idf::esp_app_desc!();
 const VERSION: &str = concat!("esp32-to-epaper ", env!("CARGO_PKG_VERSION"));
 const MIN_REFRESH_GAP_MS: u64 = 180_000;
 const REPORT_EVERY_MS: u64 = 10_000;
+
+/// One picture of the run.
+#[derive(Clone, Copy)]
+struct Step {
+    name: &'static str,
+    /// How far the colour bars are moved, or `None` for an all-white picture.
+    bars: Option<usize>,
+    /// Added to the panel's temperature reading, in half degrees C.
+    offset: i8,
+}
+
+const fn clear(name: &'static str) -> Step {
+    Step {
+        name,
+        bars: None,
+        offset: 0,
+    }
+}
+
+const fn card(name: &'static str, shift: usize, offset: i8) -> Step {
+    Step {
+        name,
+        bars: Some(shift),
+        offset,
+    }
+}
+
+const STEPS: [Step; 7] = [
+    clear("clear 1 of 3"),
+    card("colours 1 of 3", 2, 0),
+    clear("clear 2 of 3"),
+    card("colours 2 of 3", 4, 0),
+    clear("clear 3 of 3"),
+    card("colours 3 of 3", 0, 0),
+    card("colours, driven as if 4 C cooler", 0, -8),
+];
 
 struct Board {
     spi: Spi<'static, Blocking>,
@@ -107,33 +149,57 @@ fn now_ms() -> u64 {
 }
 
 #[derive(Clone, Copy)]
-enum Outcome {
+enum State {
     /// Nothing drawn since this start.
     Held,
-    BusyNotDriven,
-    Failed(Error),
-    Drawn(&'static str, Refresh),
+    /// The next step to draw.
+    Running(usize),
+    Failed(usize, Fault),
+    Done,
 }
 
-impl Outcome {
-    fn report(self) {
-        match self {
-            Outcome::Held => warn!(
-                "RESULT: nothing drawn, because the last restart was a fault. Press BOOT to draw."
-            ),
-            Outcome::BusyNotDriven => error!(
-                "RESULT: FAIL. Nothing is driving BUSY. Check BUSY (purple, GPIO 10), VCC (grey) and GND (brown), then press BOOT."
-            ),
-            Outcome::Failed(e) => error!("RESULT: FAIL, {e:?}. {} Then press BOOT.", e.hint()),
-            Outcome::Drawn(what, r) => info!(
-                "RESULT: OK. Drew the {what} (sent in {} ms, refreshed in {} ms) and put the panel to sleep.",
-                r.transfer_ms, r.refresh_ms
-            ),
-        }
-    }
+#[derive(Clone, Copy)]
+enum Fault {
+    BusyNotDriven,
+    Panel(Error),
+}
 
-    fn is_fault(self) -> bool {
-        matches!(self, Outcome::BusyNotDriven | Outcome::Failed(_))
+fn report(state: State, now: u64, ready_at: u64, times: &[Option<Refresh>; STEPS.len()]) {
+    match state {
+        State::Held => {
+            warn!(
+                "RESULT: nothing drawn, because the last restart was a fault. Press BOOT to start."
+            )
+        }
+        State::Running(n) => info!(
+            "Step {} of {} ({}) starts in {} s.",
+            n + 1,
+            STEPS.len(),
+            STEPS[n].name,
+            ready_at.saturating_sub(now) / 1_000
+        ),
+        State::Failed(n, Fault::BusyNotDriven) => error!(
+            "RESULT: FAIL at step {}. Nothing is driving BUSY. Check BUSY (purple, GPIO 10), VCC (grey) and GND (brown), then press BOOT.",
+            n + 1
+        ),
+        State::Failed(n, Fault::Panel(e)) => {
+            error!(
+                "RESULT: FAIL at step {}, {e:?}. {} Then press BOOT.",
+                n + 1,
+                e.hint()
+            )
+        }
+        State::Done => {
+            info!(
+                "RESULT: DONE, all {} pictures drawn. Refresh times:",
+                STEPS.len()
+            );
+            for (step, time) in STEPS.iter().zip(times) {
+                if let Some(t) = time {
+                    info!("  {}: {} ms", step.name, t.refresh_ms);
+                }
+            }
+        }
     }
 }
 
@@ -151,22 +217,56 @@ fn restarted_by_fault() -> bool {
     )
 }
 
-fn draw(panel: &mut Panel<Board>, frame: &Frame, what: &'static str) -> Outcome {
+fn draw(panel: &mut Panel<Board>, frame: &mut Frame, step: Step) -> Result<Refresh, Fault> {
+    match step.bars {
+        None => frame.fill(Color::White),
+        Some(shift) => {
+            let mut footer = Footer::default();
+            // A footer that is too long is cut short, which is fine.
+            let _ = write!(footer, "{VERSION}: {}", step.name);
+            pattern::test_card(frame, shift, footer.as_str());
+        }
+    }
     panel.bus().reset(true);
     if !panel.bus().busy_is_driven() {
-        return Outcome::BusyNotDriven;
+        return Err(Fault::BusyNotDriven);
     }
-    info!("Drawing the {what}. The panel flashes through its colours for about 35 s.");
-    match panel.init().and_then(|()| panel.show(frame)) {
-        Ok(refresh) => {
-            panel.sleep();
-            Outcome::Drawn(what, refresh)
+    let result = panel.init(step.offset).and_then(|()| panel.show(frame));
+    if result.is_err() {
+        panel.abort();
+    }
+    panel.sleep();
+    result.map_err(Fault::Panel)
+}
+
+/// Text for the bottom of a picture, at most 58 letters.
+struct Footer {
+    text: [u8; 58],
+    len: usize,
+}
+
+impl Default for Footer {
+    fn default() -> Self {
+        Self {
+            text: [0; 58],
+            len: 0,
         }
-        Err(e) => {
-            panel.abort();
-            panel.sleep();
-            Outcome::Failed(e)
+    }
+}
+
+impl Footer {
+    fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.text[..self.len]).unwrap_or("")
+    }
+}
+
+impl Write for Footer {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        for b in s.bytes() {
+            *self.text.get_mut(self.len).ok_or(core::fmt::Error)? = b;
+            self.len += 1;
         }
+        Ok(())
     }
 }
 
@@ -205,62 +305,68 @@ fn main() -> ! {
     static FRAME: ConstStaticCell<Frame> = ConstStaticCell::new(Frame::new());
     let frame = FRAME.take();
 
-    let mut show_card = true;
+    let mut times = [None; STEPS.len()];
     let mut last_refresh = None;
-    let mut outcome = Outcome::Held;
-    let mut wanted = !restarted_by_fault();
     let mut next_report = 0;
+    let mut state = if restarted_by_fault() {
+        State::Held
+    } else {
+        State::Running(0)
+    };
 
     loop {
         let now = now_ms();
-
-        if button.is_low() && !wanted {
-            info!("BOOT pressed: drawing the next picture.");
-            wanted = true;
-        }
-
         let ready_at = last_refresh.map_or(0, |t| t + MIN_REFRESH_GAP_MS);
-        if wanted && now >= ready_at {
-            wanted = false;
-            led.set_low();
-            let what = if show_card {
-                "test picture"
-            } else {
-                "white picture"
-            };
-            if show_card {
-                pattern::test_card(frame, VERSION);
-            } else {
-                frame.fill(Color::White);
-            }
-            outcome = draw(&mut panel, frame, what);
-            led.set_high();
-            match outcome {
-                Outcome::Drawn(..) => {
-                    show_card = !show_card;
-                    last_refresh = Some(now_ms());
-                }
-                // The panel may have started a refresh, so keep the gap.
-                Outcome::Failed(Error::RefreshNotFinished | Error::PowerOff) => {
-                    last_refresh = Some(now_ms())
-                }
-                _ => {}
-            }
+
+        if button.is_low() && !matches!(state, State::Running(_)) {
+            info!("BOOT pressed: starting the run.");
+            times = [None; STEPS.len()];
+            state = State::Running(0);
             next_report = 0;
         }
 
-        if now >= next_report {
-            outcome.report();
-            if wanted {
-                info!(
-                    "Next picture in {} s: the panel needs 180 s between refreshes.",
-                    (ready_at - now) / 1_000
-                );
-            }
-            next_report = now_ms() + REPORT_EVERY_MS;
+        if let State::Running(n) = state
+            && now >= ready_at
+        {
+            info!(
+                "Step {} of {}: drawing {}.",
+                n + 1,
+                STEPS.len(),
+                STEPS[n].name
+            );
+            led.set_low();
+            let result = draw(&mut panel, frame, STEPS[n]);
+            led.set_high();
+            // After a fault the panel may still have started a refresh, so keep the gap.
+            last_refresh = Some(now_ms());
+            state = match result {
+                Ok(refresh) => {
+                    info!(
+                        "Step {} of {}: OK, sent in {} ms, refreshed in {} ms, panel asleep.",
+                        n + 1,
+                        STEPS.len(),
+                        refresh.transfer_ms,
+                        refresh.refresh_ms
+                    );
+                    times[n] = Some(refresh);
+                    if n + 1 < STEPS.len() {
+                        State::Running(n + 1)
+                    } else {
+                        State::Done
+                    }
+                }
+                Err(fault) => State::Failed(n, fault),
+            };
+            next_report = 0;
+            continue;
         }
 
-        let lit = if outcome.is_fault() {
+        if now >= next_report {
+            report(state, now, ready_at, &times);
+            next_report = now + REPORT_EVERY_MS;
+        }
+
+        let lit = if matches!(state, State::Failed(..)) {
             now % 250 < 125
         } else {
             now % 2_000 < 60
