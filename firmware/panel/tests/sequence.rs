@@ -1,6 +1,6 @@
 //! Runs the driver against a pretend panel, on the host.
 
-use epd5in65f::{Bus, Color, Error, Frame, HEIGHT, Panel, WIDTH, pattern};
+use epd5in65f::{Bus, Color, Drive, Error, Frame, HEIGHT, Panel, WIDTH, pattern};
 
 /// Records what the driver does. BUSY behaves like the real panel's, unless
 /// `fault` says otherwise.
@@ -74,7 +74,7 @@ fn frame() -> Box<Frame> {
 #[test]
 fn sends_what_waveshares_driver_sends() {
     let mut panel = Panel::new(Fake::default());
-    panel.init(0).unwrap();
+    panel.init(Drive::NORMAL).unwrap();
     let r = panel.show(&frame()).unwrap();
     panel.sleep();
 
@@ -100,9 +100,11 @@ fn reports_each_fault_and_never_hangs() {
             fault: Some(fault),
             ..Fake::default()
         });
-        let got = panel.init(0).and_then(|()| panel.show(&frame()).map(drop));
+        let got = panel
+            .init(Drive::NORMAL)
+            .and_then(|()| panel.show(&frame()).map(drop));
         assert_eq!(got, Err(fault));
-        assert!(panel.bus().now < 120_000);
+        assert!(panel.bus().now < 180_000);
     }
 }
 
@@ -151,9 +153,40 @@ fn encodes_the_temperature_offset() {
         (-20, "D 08"),
     ] {
         let mut panel = Panel::new(Fake::default());
-        panel.init(offset).unwrap();
+        panel
+            .init(Drive {
+                offset,
+                ..Drive::NORMAL
+            })
+            .unwrap();
         let log = &panel.bus().log;
         let at = log.iter().position(|l| l == "C 41").unwrap();
         assert_eq!(log[at + 1], want);
     }
+}
+
+#[test]
+fn longer_drives_change_only_their_own_registers() {
+    let log = |drive| {
+        let mut panel = Panel::new(Fake::default());
+        panel.init(drive).unwrap();
+        panel.bus().log.clone()
+    };
+    let normal = log(Drive::NORMAL);
+
+    let slow = log(Drive {
+        frame_rate: Drive::RATE_17_HZ,
+        ..Drive::NORMAL
+    });
+    let at = normal.iter().position(|l| l == "C 30").unwrap() + 1;
+    assert_eq!((normal[at].as_str(), slow[at].as_str()), ("D 3c", "D 27"));
+    assert_eq!(normal.len(), slow.len());
+    assert!((0..normal.len()).all(|i| i == at || normal[i] == slow[i]));
+
+    let forced = log(Drive {
+        forced_temperature: Some(25),
+        ..Drive::NORMAL
+    });
+    assert_eq!(forced[..normal.len()], normal[..]);
+    assert_eq!(forced[normal.len()..], ["C e0", "D 02", "C e5", "D 19"]);
 }

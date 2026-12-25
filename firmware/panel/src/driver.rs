@@ -55,6 +55,40 @@ impl Error {
     }
 }
 
+/// How hard the panel drives its pixels. The default is what Waveshare sends.
+///
+/// The panel holds a waveform for each of ten temperature ranges and picks one by
+/// its own temperature reading. A warmer reading picks a shorter waveform.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Drive {
+    /// Added to the panel's temperature reading, in half degrees C from -8 to 7.
+    pub offset: i8,
+    /// Register 0x30, `00 MMM NNN` for about 29 Hz x M / N. A lower rate makes
+    /// every pulse of the waveform longer.
+    pub frame_rate: u8,
+    /// Replaces the panel's temperature reading, in degrees C. Related controllers
+    /// have this (registers 0xe0 and 0xe5), but this one's datasheet doesn't list
+    /// it, so check the refresh time to see whether it did anything.
+    pub forced_temperature: Option<u8>,
+}
+
+impl Drive {
+    /// About 17 Hz in place of 50, so a refresh takes three times as long.
+    pub const RATE_17_HZ: u8 = 0b00_100_111;
+
+    pub const NORMAL: Self = Self {
+        offset: 0,
+        frame_rate: 0x3c,
+        forced_temperature: None,
+    };
+}
+
+impl Default for Drive {
+    fn default() -> Self {
+        Self::NORMAL
+    }
+}
+
 /// How long each part of drawing a picture took.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Refresh {
@@ -65,7 +99,7 @@ pub struct Refresh {
 const READY_TIMEOUT_MS: u64 = 10_000;
 const REFRESH_START_TIMEOUT_MS: u64 = 1_000;
 /// Waveshare gives 35 s for a full refresh.
-const REFRESH_TIMEOUT_MS: u64 = 90_000;
+const REFRESH_TIMEOUT_MS: u64 = 150_000;
 const POLL_MS: u32 = 10;
 
 pub struct Panel<B> {
@@ -82,10 +116,7 @@ impl<B: Bus> Panel<B> {
     }
 
     /// Resets the panel and sends its settings.
-    ///
-    /// The panel picks its drive waveform by its own temperature reading.
-    /// `offset` is added to that reading, in half degrees C from -8 to 7.
-    pub fn init(&mut self, offset: i8) -> Result<(), Error> {
+    pub fn init(&mut self, drive: Drive) -> Result<(), Error> {
         self.bus.reset(true);
         self.bus.delay_ms(600);
         self.bus.reset(false);
@@ -98,14 +129,18 @@ impl<B: Bus> Panel<B> {
         self.send(0x01, &[0x37, 0x00, 0x23, 0x23]); // power setting
         self.send(0x03, &[0x00]); // power off sequence
         self.send(0x06, &[0xc7, 0xc7, 0x1d]); // booster soft start
-        self.send(0x30, &[0x3c]); // refresh clock
-        self.send(0x41, &[offset.clamp(-8, 7) as u8 & 0x0f]); // use the panel's own temperature sensor
+        self.send(0x30, &[drive.frame_rate]); // refresh clock
+        self.send(0x41, &[drive.offset.clamp(-8, 7) as u8 & 0x0f]); // use the panel's own temperature sensor
         self.send(0x50, &[0x37]); // white border, data interval
         self.send(0x60, &[0x22]); // gate and source timing
         self.resolution();
         self.send(0xe3, &[0xaa]); // power saving
         self.bus.delay_ms(100);
         self.send(0x50, &[0x37]);
+        if let Some(celsius) = drive.forced_temperature {
+            self.send(0xe0, &[0x02]); // take the temperature from 0xe5
+            self.send(0xe5, &[celsius]);
+        }
         Ok(())
     }
 
