@@ -1,17 +1,23 @@
 //! Test firmware for a Waveshare 5.65inch e-Paper Module (F) on an ESP32-C3 SuperMini.
 //!
-//! It checks the BUSY wire, then clears and redraws the colours three times to
-//! work a panel that has been stored for long. The colour bars sit elsewhere each
-//! time, so that each part of the panel is driven through different colours. One
-//! more picture tells the panel that it is 4 degrees C cooler than it measures,
-//! to show whether its choice of drive waveform is what limits the colours.
+//! It checks the BUSY wire, then draws one of two runs of pictures:
+//!
+//! - Same picture: the colours five times in a row, with nothing in between, to
+//!   show whether driving a pixel to the same colour again deepens it. This run
+//!   starts by itself.
+//! - Clear and redraw: three times a clear and then the colours, with the bars
+//!   elsewhere each time, so that each part of the panel is driven through
+//!   different colours. One more picture tells the panel that it is 4 degrees C
+//!   cooler than it measures, to show whether its choice of drive waveform is
+//!   what limits the colours.
 //!
 //! Waveshare asks for at least 180 s between refreshes and for the panel not to be
 //! left powered, so it sleeps for that long between pictures. Then it only reports.
 //!
 //! - Log: the board's own USB port. The state repeats every 10 s, so it can be
 //!   read by connecting at any time.
-//! - BOOT button: starts the run again when it has finished or failed.
+//! - BOOT button: starts the other run when one has finished, or the same one
+//!   again after a fault.
 //! - Blue LED: on while drawing, a short blink every 2 s when all is well, fast
 //!   blinking after a fault.
 #![no_std]
@@ -70,14 +76,23 @@ const fn card(name: &'static str, shift: usize, offset: i8) -> Step {
     }
 }
 
-const STEPS: [Step; 7] = [
-    clear("clear 1 of 3"),
-    card("colours 1 of 3", 2, 0),
-    clear("clear 2 of 3"),
-    card("colours 2 of 3", 4, 0),
-    clear("clear 3 of 3"),
-    card("colours 3 of 3", 0, 0),
-    card("colours, driven as if 4 C cooler", 0, -8),
+/// The most pictures in a run.
+const MAX_STEPS: usize = 7;
+
+/// The footer is left the same on purpose, so that every pixel is.
+const SAME: Step = card("same picture, no clearing", 0, 0);
+
+const RUNS: [&[Step]; 2] = [
+    &[SAME; 5],
+    &[
+        clear("clear 1 of 3"),
+        card("colours 1 of 3", 2, 0),
+        clear("clear 2 of 3"),
+        card("colours 2 of 3", 4, 0),
+        clear("clear 3 of 3"),
+        card("colours 3 of 3", 0, 0),
+        card("colours, driven as if 4 C cooler", 0, -8),
+    ],
 ];
 
 struct Board {
@@ -164,7 +179,13 @@ enum Fault {
     Panel(Error),
 }
 
-fn report(state: State, now: u64, ready_at: u64, times: &[Option<Refresh>; STEPS.len()]) {
+fn report(
+    state: State,
+    now: u64,
+    ready_at: u64,
+    run: &[Step],
+    times: &[Option<Refresh>; MAX_STEPS],
+) {
     match state {
         State::Held => {
             warn!(
@@ -174,8 +195,8 @@ fn report(state: State, now: u64, ready_at: u64, times: &[Option<Refresh>; STEPS
         State::Running(n) => info!(
             "Step {} of {} ({}) starts in {} s.",
             n + 1,
-            STEPS.len(),
-            STEPS[n].name,
+            run.len(),
+            run[n].name,
             ready_at.saturating_sub(now) / 1_000
         ),
         State::Failed(n, Fault::BusyNotDriven) => error!(
@@ -192,9 +213,9 @@ fn report(state: State, now: u64, ready_at: u64, times: &[Option<Refresh>; STEPS
         State::Done => {
             info!(
                 "RESULT: DONE, all {} pictures drawn. Refresh times:",
-                STEPS.len()
+                run.len()
             );
-            for (step, time) in STEPS.iter().zip(times) {
+            for (step, time) in run.iter().zip(times) {
                 if let Some(t) = time {
                     info!("  {}: {} ms", step.name, t.refresh_ms);
                 }
@@ -305,7 +326,7 @@ fn main() -> ! {
     static FRAME: ConstStaticCell<Frame> = ConstStaticCell::new(Frame::new());
     let frame = FRAME.take();
 
-    let mut times = [None; STEPS.len()];
+    let mut times = [None; MAX_STEPS];
     let mut last_refresh = None;
     let mut next_report = 0;
     let mut state = if restarted_by_fault() {
@@ -314,13 +335,20 @@ fn main() -> ! {
         State::Running(0)
     };
 
+    let mut run_index = 0;
+    let mut run = RUNS[run_index];
+
     loop {
         let now = now_ms();
         let ready_at = last_refresh.map_or(0, |t| t + MIN_REFRESH_GAP_MS);
 
         if button.is_low() && !matches!(state, State::Running(_)) {
-            info!("BOOT pressed: starting the run.");
-            times = [None; STEPS.len()];
+            if matches!(state, State::Done) {
+                run_index = (run_index + 1) % RUNS.len();
+                run = RUNS[run_index];
+            }
+            info!("BOOT pressed: starting a run of {} pictures.", run.len());
+            times = [None; MAX_STEPS];
             state = State::Running(0);
             next_report = 0;
         }
@@ -328,14 +356,9 @@ fn main() -> ! {
         if let State::Running(n) = state
             && now >= ready_at
         {
-            info!(
-                "Step {} of {}: drawing {}.",
-                n + 1,
-                STEPS.len(),
-                STEPS[n].name
-            );
+            info!("Step {} of {}: drawing {}.", n + 1, run.len(), run[n].name);
             led.set_low();
-            let result = draw(&mut panel, frame, STEPS[n]);
+            let result = draw(&mut panel, frame, run[n]);
             led.set_high();
             // After a fault the panel may still have started a refresh, so keep the gap.
             last_refresh = Some(now_ms());
@@ -344,12 +367,12 @@ fn main() -> ! {
                     info!(
                         "Step {} of {}: OK, sent in {} ms, refreshed in {} ms, panel asleep.",
                         n + 1,
-                        STEPS.len(),
+                        run.len(),
                         refresh.transfer_ms,
                         refresh.refresh_ms
                     );
                     times[n] = Some(refresh);
-                    if n + 1 < STEPS.len() {
+                    if n + 1 < run.len() {
                         State::Running(n + 1)
                     } else {
                         State::Done
@@ -362,7 +385,7 @@ fn main() -> ! {
         }
 
         if now >= next_report {
-            report(state, now, ready_at, &times);
+            report(state, now, ready_at, run, &times);
             next_report = now + REPORT_EVERY_MS;
         }
 
