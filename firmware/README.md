@@ -84,9 +84,11 @@ sends, made by `scripts/trace_waveshare.py`.
 | Date | Version | Board | Result |
 |---|---|---|---|
 | 2026-12-25 | 0.1.0 | ESP32-C3 rev v0.4 | Picture drawn, refresh 11.4 s. Blue looked black and the colours were pale |
-| 2026-12-25 | 0.2.0 | Same | Refreshes again 11.4 s, clears included. Stopped early for 0.4.0 |
+| 2026-12-25 | 0.2.0 | Same | All 7 pictures drawn, each refresh 11.4 s. Setting the panel's temperature 4 degrees C lower didn't change that |
+| 2026-12-25 | 0.3.0 | Same | All 5 pictures drawn, each refresh 11.4 s |
+| 2026-12-25 | 0.4.0 | Same | Neither way gave a longer drive: 11.4 s with the temperature forced to 25 degrees C and with the 17 Hz frame rate. Blue was visible by the end of this run |
 
-Waveshare gives 33 to 35 s for a refresh. The panel's controller, a UC8159 by the
-driver used for the same panel in Pimoroni's Inky Impression, holds a waveform for
-each of ten temperature ranges. A warm panel or a wrong temperature reading could
-therefore explain the short refresh, though this isn't confirmed.
+Waveshare gives 33 to 35 s for a refresh, but this panel took 11.4 s every time,
+whatever the settings. So the slower frame rate and the forced temperature don't
+work here as described above. Blue came back after about 18 refreshes, which fits
+a panel that needed exercise after years in storage, though that isn't proven.
