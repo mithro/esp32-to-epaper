@@ -1,0 +1,13 @@
+[package]
+name        = "epd5in65f"
+description = "Driver and test pictures for the Waveshare 5.65inch e-Paper Module (F)"
+version     = "0.1.0"
+edition     = "2024"
+license     = "Apache-2.0"
+publish     = false
+
+[dependencies]
+embedded-graphics = "0.8.2"
+
+[dev-dependencies]
+png = "0.18"
