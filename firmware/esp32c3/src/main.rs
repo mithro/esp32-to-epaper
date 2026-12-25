@@ -1,23 +1,23 @@
 //! Test firmware for a Waveshare 5.65inch e-Paper Module (F) on an ESP32-C3 SuperMini.
 //!
-//! It checks the BUSY wire, then draws one of two runs of pictures:
+//! It checks the BUSY wire, then draws one of three runs of pictures. The first
+//! starts by itself and the BOOT button starts the next:
 //!
-//! - Same picture: the colours five times in a row, with nothing in between, to
-//!   show whether driving a pixel to the same colour again deepens it. This run
-//!   starts by itself.
-//! - Clear and redraw: three times a clear and then the colours, with the bars
-//!   elsewhere each time, so that each part of the panel is driven through
-//!   different colours. One more picture tells the panel that it is 4 degrees C
-//!   cooler than it measures, to show whether its choice of drive waveform is
-//!   what limits the colours.
+//! 1. Full-length drive: the same picture six times with nothing in between. The
+//!    first two try two ways to make the panel use a longer drive. The rest use
+//!    the first way if that made the refresh longer, and otherwise the second.
+//! 2. Same picture: five times in a row at the panel's normal drive.
+//! 3. Clear and redraw: three times a clear and then the colours, with the bars
+//!    elsewhere each time. One more picture tells the panel that it is 4 degrees C
+//!    cooler than it measures.
 //!
 //! Waveshare asks for at least 180 s between refreshes and for the panel not to be
 //! left powered, so it sleeps for that long between pictures. Then it only reports.
 //!
 //! - Log: the board's own USB port. The state repeats every 10 s, so it can be
 //!   read by connecting at any time.
-//! - BOOT button: starts the other run when one has finished, or the same one
-//!   again after a fault.
+//! - BOOT button: starts the next run when one has finished, or the same one again
+//!   after a fault.
 //! - Blue LED: on while drawing, a short blink every 2 s when all is well, fast
 //!   blinking after a fault.
 #![no_std]
@@ -26,7 +26,7 @@
 use core::fmt::Write;
 
 use embedded_hal::spi::SpiBus;
-use epd5in65f::{Bus, Color, Error, Frame, Panel, Refresh, pattern};
+use epd5in65f::{Bus, Color, Drive, Error, Frame, Panel, Refresh, pattern};
 use esp_backtrace as _;
 use esp_hal::{
     Blocking,
@@ -56,42 +56,64 @@ struct Step {
     name: &'static str,
     /// How far the colour bars are moved, or `None` for an all-white picture.
     bars: Option<usize>,
-    /// Added to the panel's temperature reading, in half degrees C.
-    offset: i8,
+    /// `None` picks whichever longer drive worked earlier in the run.
+    drive: Option<Drive>,
 }
 
 const fn clear(name: &'static str) -> Step {
     Step {
         name,
         bars: None,
-        offset: 0,
+        drive: Some(Drive::NORMAL),
     }
 }
 
-const fn card(name: &'static str, shift: usize, offset: i8) -> Step {
+const fn card(name: &'static str, shift: usize, drive: Option<Drive>) -> Step {
     Step {
         name,
         bars: Some(shift),
-        offset,
+        drive,
     }
 }
+
+/// 25 degrees C is the middle of the panel's 15 to 35 degree range.
+const FORCED: Drive = Drive {
+    forced_temperature: Some(25),
+    ..Drive::NORMAL
+};
+const SLOW: Drive = Drive {
+    frame_rate: Drive::RATE_17_HZ,
+    ..Drive::NORMAL
+};
+const COOLER: Drive = Drive {
+    offset: -8,
+    ..Drive::NORMAL
+};
+/// A normal refresh took 11.4 s here, so anything past this is a longer drive.
+const LONG_REFRESH_MS: u32 = 18_000;
 
 /// The most pictures in a run.
 const MAX_STEPS: usize = 7;
 
-/// The footer is left the same on purpose, so that every pixel is.
-const SAME: Step = card("same picture, no clearing", 0, 0);
-
-const RUNS: [&[Step]; 2] = [
-    &[SAME; 5],
+const RUNS: [&[Step]; 3] = [
+    // One scene: the parts of the names after the comma only show in the log.
+    &[
+        card("full drive, forced to 25 C", 0, Some(FORCED)),
+        card("full drive, 17 Hz frames", 0, Some(SLOW)),
+        card("full drive, best way", 0, None),
+        card("full drive, best way", 0, None),
+        card("full drive, best way", 0, None),
+        card("full drive, best way", 0, None),
+    ],
+    &[card("same picture, no clearing", 0, Some(Drive::NORMAL)); 5],
     &[
         clear("clear 1 of 3"),
-        card("colours 1 of 3", 2, 0),
+        card("colours 1 of 3", 2, Some(Drive::NORMAL)),
         clear("clear 2 of 3"),
-        card("colours 2 of 3", 4, 0),
+        card("colours 2 of 3", 4, Some(Drive::NORMAL)),
         clear("clear 3 of 3"),
-        card("colours 3 of 3", 0, 0),
-        card("colours, driven as if 4 C cooler", 0, -8),
+        card("colours 3 of 3", 0, Some(Drive::NORMAL)),
+        card("colours, driven as if 4 C cooler", 0, Some(COOLER)),
     ],
 ];
 
@@ -238,13 +260,20 @@ fn restarted_by_fault() -> bool {
     )
 }
 
-fn draw(panel: &mut Panel<Board>, frame: &mut Frame, step: Step) -> Result<Refresh, Fault> {
+fn draw(
+    panel: &mut Panel<Board>,
+    frame: &mut Frame,
+    step: Step,
+    drive: Drive,
+) -> Result<Refresh, Fault> {
     match step.bars {
         None => frame.fill(Color::White),
         Some(shift) => {
             let mut footer = Footer::default();
-            // A footer that is too long is cut short, which is fine.
-            let _ = write!(footer, "{VERSION}: {}", step.name);
+            // Only the part before a comma, so that pictures of the same scene are
+            // the same in every pixel.
+            let name = step.name.split(',').next().unwrap_or_default();
+            let _ = write!(footer, "{VERSION}: {name}");
             pattern::test_card(frame, shift, footer.as_str());
         }
     }
@@ -252,7 +281,7 @@ fn draw(panel: &mut Panel<Board>, frame: &mut Frame, step: Step) -> Result<Refre
     if !panel.bus().busy_is_driven() {
         return Err(Fault::BusyNotDriven);
     }
-    let result = panel.init(step.offset).and_then(|()| panel.show(frame));
+    let result = panel.init(drive).and_then(|()| panel.show(frame));
     if result.is_err() {
         panel.abort();
     }
@@ -326,7 +355,7 @@ fn main() -> ! {
     static FRAME: ConstStaticCell<Frame> = ConstStaticCell::new(Frame::new());
     let frame = FRAME.take();
 
-    let mut times = [None; MAX_STEPS];
+    let mut times: [Option<Refresh>; MAX_STEPS] = [None; MAX_STEPS];
     let mut last_refresh = None;
     let mut next_report = 0;
     let mut state = if restarted_by_fault() {
@@ -358,7 +387,12 @@ fn main() -> ! {
         {
             info!("Step {} of {}: drawing {}.", n + 1, run.len(), run[n].name);
             led.set_low();
-            let result = draw(&mut panel, frame, run[n]);
+            let drive = run[n].drive.unwrap_or(match times[0] {
+                Some(t) if t.refresh_ms > LONG_REFRESH_MS => FORCED,
+                _ => SLOW,
+            });
+            info!("Drive: {drive:?}");
+            let result = draw(&mut panel, frame, run[n], drive);
             led.set_high();
             // After a fault the panel may still have started a refresh, so keep the gap.
             last_refresh = Some(now_ms());
