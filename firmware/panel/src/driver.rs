@@ -82,7 +82,10 @@ impl<B: Bus> Panel<B> {
     }
 
     /// Resets the panel and sends its settings.
-    pub fn init(&mut self) -> Result<(), Error> {
+    ///
+    /// The panel picks its drive waveform by its own temperature reading.
+    /// `offset` is added to that reading, in half degrees C from -8 to 7.
+    pub fn init(&mut self, offset: i8) -> Result<(), Error> {
         self.bus.reset(true);
         self.bus.delay_ms(600);
         self.bus.reset(false);
@@ -96,7 +99,7 @@ impl<B: Bus> Panel<B> {
         self.send(0x03, &[0x00]); // power off sequence
         self.send(0x06, &[0xc7, 0xc7, 0x1d]); // booster soft start
         self.send(0x30, &[0x3c]); // refresh clock
-        self.send(0x41, &[0x00]); // use the panel's own temperature sensor
+        self.send(0x41, &[offset.clamp(-8, 7) as u8 & 0x0f]); // use the panel's own temperature sensor
         self.send(0x50, &[0x37]); // white border, data interval
         self.send(0x60, &[0x22]); // gate and source timing
         self.resolution();

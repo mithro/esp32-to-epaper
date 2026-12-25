@@ -21,14 +21,21 @@ pub fn bar_x(i: usize) -> i32 {
     i as i32 * W / 7
 }
 
-/// Seven labelled colour bars, a fine-detail strip, and marks that show which
+/// The colour of bar `i` in a picture moved by `shift` bars.
+pub fn bar_color(i: usize, shift: usize) -> Color {
+    Color::ALL[(i + shift) % 7]
+}
+
+/// Seven labelled colour bars, moved left by `shift` bars, with a blue patch in
+/// the black bar and a black patch in the blue one (the two look alike), a fine-detail strip, and marks that show which
 /// way up the picture is and whether its edges are cut off.
-pub fn test_card(f: &mut Frame, footer: &str) {
+pub fn test_card(f: &mut Frame, shift: usize, footer: &str) {
     f.fill(Color::White);
     text(f, "5.65inch e-Paper (F) test", W / 2, 36, Color::Black);
     text(f, "TOP LEFT", 62, 36, Color::Red);
 
-    for (i, color) in Color::ALL.into_iter().enumerate() {
+    for i in 0..7 {
+        let color = bar_color(i, shift);
         let (x0, x1) = (bar_x(i), bar_x(i + 1));
         block(f, x0, BARS.0, x1 - x0, BARS.1 - BARS.0, color);
         let ink = match color {
@@ -36,6 +43,14 @@ pub fn test_card(f: &mut Frame, footer: &str) {
             _ => Color::White,
         };
         text(f, color.name(), (x0 + x1) / 2, (BARS.0 + BARS.1) / 2, ink);
+        let patch = match color {
+            Color::Black => Some(Color::Blue),
+            Color::Blue => Some(Color::Black),
+            _ => None,
+        };
+        if let Some(patch) = patch {
+            block(f, (x0 + x1) / 2 - 20, BARS.1 - 60, 40, 40, patch);
+        }
     }
 
     // 1, 2 and 4 pixel lines, upright then level, then a 1 pixel checkerboard.
