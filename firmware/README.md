@@ -1,11 +1,9 @@
 # Test firmware
 
-Checks the wiring, draws one test picture in all seven colours, puts the panel
-to sleep and reports the result. Written in Rust with
-[esp-hal](https://github.com/esp-rs/esp-hal).
-
-**Not yet run on hardware.** The host tests show that it sends exactly the bytes
-that Waveshare's own `epd5in65f.py` sends.
+Checks the wiring, then clears the screen and draws the seven colours three
+times, puts the panel to sleep and reports the result. Written in Rust with
+[esp-hal](https://github.com/esp-rs/esp-hal). The host tests show that it sends
+exactly the bytes that Waveshare's own `epd5in65f.py` sends.
 
 | Folder | What it holds |
 |---|---|
@@ -16,13 +14,18 @@ that Waveshare's own `epd5in65f.py` sends.
 ## What it does
 
 1. Checks that something is driving the BUSY wire. If not, it stops there.
-2. Draws the test picture. The panel flashes through its colours for about 35 s.
-3. Switches the panel off, puts it to sleep, and repeats the result every 10 s.
+2. Clears the screen to white and draws the test picture, three times. The colour
+   bars sit elsewhere each time, so each part of the panel is driven through
+   different colours.
+3. Draws the last picture again after telling the panel that it is 4 degrees C
+   cooler than it measures. The panel picks its drive waveform by temperature, so
+   this shows whether that choice limits the colours.
+4. Repeats the refresh time of each picture every 10 s.
 
-It doesn't refresh again by itself, because Waveshare asks for at least 180 s
-between refreshes. The **BOOT** button draws the next picture (all white, then
-the test picture again) and waits out the 180 s first. After a restart caused by
-a crash or a weak supply it draws nothing until BOOT is pressed.
+That is 7 pictures. The panel sleeps for 180 s after each, because Waveshare asks
+for at least that long between refreshes, so a run takes about 20 minutes. The
+**BOOT** button starts it again. After a restart caused by a crash or a weak
+supply it draws nothing until BOOT is pressed.
 
 | Blue LED | Meaning |
 |---|---|
@@ -39,7 +42,7 @@ board's MAC address: `ls -l /dev/serial/by-id/` lists an ESP32-C3 as
 ```
 PORT=/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_<MAC>-if00
 esptool --chip esp32c3 --port $PORT read-flash 0 ALL backup.bin
-esptool --chip esp32c3 --port $PORT write-flash 0 firmware/prebuilt/epaper-test-0.1.0-esp32c3.bin
+esptool --chip esp32c3 --port $PORT write-flash 0 firmware/prebuilt/epaper-test-0.2.0-esp32c3.bin
 ```
 
 These are the command names of esptool 5. Version 4 spells them `read_flash` and
@@ -60,8 +63,19 @@ cd firmware/esp32c3
 cargo build --release
 espflash save-image --chip esp32c3 --flash-size 4mb --merge --skip-padding \
     target/riscv32imc-unknown-none-elf/release/epaper-test \
-    ../prebuilt/epaper-test-0.1.0-esp32c3.bin
+    ../prebuilt/epaper-test-0.2.0-esp32c3.bin
 ```
 
 `panel/tests/waveshare.trace` is a recording of the bytes Waveshare's driver
 sends, made by `scripts/trace_waveshare.py`.
+
+## Results
+
+| Date | Version | Board | Result |
+|---|---|---|---|
+| 2026-12-25 | 0.1.0 | ESP32-C3 rev v0.4 | Picture drawn, refresh 11.4 s. Blue looked black and the colours were pale |
+
+Waveshare gives 33 to 35 s for a refresh. The panel's controller, a UC8159 by the
+driver used for the same panel in Pimoroni's Inky Impression, holds a waveform for
+each of ten temperature ranges. A warm panel or a wrong temperature reading could
+therefore explain the short refresh, though this isn't confirmed.
