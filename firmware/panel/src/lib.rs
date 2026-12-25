@@ -10,5 +10,5 @@ mod driver;
 mod frame;
 pub mod pattern;
 
-pub use driver::{Bus, Error, Panel, Refresh};
+pub use driver::{Bus, Drive, Error, Panel, Refresh};
 pub use frame::{Color, FRAME_BYTES, Frame, HEIGHT, WIDTH};
