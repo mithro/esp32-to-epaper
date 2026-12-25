@@ -30,7 +30,7 @@ impl Color {
         Color::Orange,
     ];
 
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Color::Black => "BLACK",
             Color::White => "WHITE",

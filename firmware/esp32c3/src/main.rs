@@ -3,13 +3,12 @@
 //! It checks the BUSY wire, then draws one of three runs of pictures. The first
 //! starts by itself and the BOOT button starts the next:
 //!
-//! 1. Full-length drive: the same picture six times with nothing in between. The
-//!    first two try two ways to make the panel use a longer drive. The rest use
-//!    the first way if that made the refresh longer, and otherwise the second.
-//! 2. Same picture: five times in a row at the panel's normal drive.
+//! 1. Exercise: the whole screen in each of the seven colours in turn and then the
+//!    test picture, three times over. It drives every pixel through every colour,
+//!    and the three test pictures are the same, so they can be compared.
+//! 2. Same picture: five times in a row with nothing in between.
 //! 3. Clear and redraw: three times a clear and then the colours, with the bars
-//!    elsewhere each time. One more picture tells the panel that it is 4 degrees C
-//!    cooler than it measures.
+//!    elsewhere each time.
 //!
 //! Waveshare asks for at least 180 s between refreshes and for the panel not to be
 //! left powered, so it sleeps for that long between pictures. Then it only reports.
@@ -50,70 +49,61 @@ const VERSION: &str = concat!("esp32-to-epaper ", env!("CARGO_PKG_VERSION"));
 const MIN_REFRESH_GAP_MS: u64 = 180_000;
 const REPORT_EVERY_MS: u64 = 10_000;
 
+#[derive(Clone, Copy)]
+enum Picture {
+    /// The whole screen in one colour.
+    Fill(Color),
+    /// The test picture, with its colour bars moved this far.
+    Card(usize),
+}
+
 /// One picture of the run.
 #[derive(Clone, Copy)]
 struct Step {
     name: &'static str,
-    /// How far the colour bars are moved, or `None` for an all-white picture.
-    bars: Option<usize>,
-    /// `None` picks whichever longer drive worked earlier in the run.
-    drive: Option<Drive>,
+    picture: Picture,
 }
 
-const fn clear(name: &'static str) -> Step {
+const fn fill(color: Color) -> Step {
     Step {
-        name,
-        bars: None,
-        drive: Some(Drive::NORMAL),
+        name: color.name(),
+        picture: Picture::Fill(color),
     }
 }
 
-const fn card(name: &'static str, shift: usize, drive: Option<Drive>) -> Step {
+const fn card(name: &'static str, shift: usize) -> Step {
     Step {
         name,
-        bars: Some(shift),
-        drive,
+        picture: Picture::Card(shift),
     }
 }
 
-/// 25 degrees C is the middle of the panel's 15 to 35 degree range.
-const FORCED: Drive = Drive {
-    forced_temperature: Some(25),
-    ..Drive::NORMAL
+const EXERCISE_ROUNDS: usize = 3;
+const EXERCISE: [Step; 8 * EXERCISE_ROUNDS] = {
+    let mut steps = [card("after exercise", 0); 8 * EXERCISE_ROUNDS];
+    let mut i = 0;
+    while i < steps.len() {
+        if i % 8 < 7 {
+            steps[i] = fill(Color::ALL[i % 8]);
+        }
+        i += 1;
+    }
+    steps
 };
-const SLOW: Drive = Drive {
-    frame_rate: Drive::RATE_17_HZ,
-    ..Drive::NORMAL
-};
-const COOLER: Drive = Drive {
-    offset: -8,
-    ..Drive::NORMAL
-};
-/// A normal refresh took 11.4 s here, so anything past this is a longer drive.
-const LONG_REFRESH_MS: u32 = 18_000;
 
 /// The most pictures in a run.
-const MAX_STEPS: usize = 7;
+const MAX_STEPS: usize = EXERCISE.len();
 
 const RUNS: [&[Step]; 3] = [
-    // One scene: the parts of the names after the comma only show in the log.
+    &EXERCISE,
+    &[card("same picture, no clearing", 0); 5],
     &[
-        card("full drive, forced to 25 C", 0, Some(FORCED)),
-        card("full drive, 17 Hz frames", 0, Some(SLOW)),
-        card("full drive, best way", 0, None),
-        card("full drive, best way", 0, None),
-        card("full drive, best way", 0, None),
-        card("full drive, best way", 0, None),
-    ],
-    &[card("same picture, no clearing", 0, Some(Drive::NORMAL)); 5],
-    &[
-        clear("clear 1 of 3"),
-        card("colours 1 of 3", 2, Some(Drive::NORMAL)),
-        clear("clear 2 of 3"),
-        card("colours 2 of 3", 4, Some(Drive::NORMAL)),
-        clear("clear 3 of 3"),
-        card("colours 3 of 3", 0, Some(Drive::NORMAL)),
-        card("colours, driven as if 4 C cooler", 0, Some(COOLER)),
+        fill(Color::White),
+        card("colours 1 of 3", 2),
+        fill(Color::White),
+        card("colours 2 of 3", 4),
+        fill(Color::White),
+        card("colours 3 of 3", 0),
     ],
 ];
 
@@ -260,20 +250,12 @@ fn restarted_by_fault() -> bool {
     )
 }
 
-fn draw(
-    panel: &mut Panel<Board>,
-    frame: &mut Frame,
-    step: Step,
-    drive: Drive,
-) -> Result<Refresh, Fault> {
-    match step.bars {
-        None => frame.fill(Color::White),
-        Some(shift) => {
+fn draw(panel: &mut Panel<Board>, frame: &mut Frame, step: Step) -> Result<Refresh, Fault> {
+    match step.picture {
+        Picture::Fill(color) => frame.fill(color),
+        Picture::Card(shift) => {
             let mut footer = Footer::default();
-            // Only the part before a comma, so that pictures of the same scene are
-            // the same in every pixel.
-            let name = step.name.split(',').next().unwrap_or_default();
-            let _ = write!(footer, "{VERSION}: {name}");
+            let _ = write!(footer, "{VERSION}: {}", step.name);
             pattern::test_card(frame, shift, footer.as_str());
         }
     }
@@ -281,7 +263,7 @@ fn draw(
     if !panel.bus().busy_is_driven() {
         return Err(Fault::BusyNotDriven);
     }
-    let result = panel.init(drive).and_then(|()| panel.show(frame));
+    let result = panel.init(Drive::NORMAL).and_then(|()| panel.show(frame));
     if result.is_err() {
         panel.abort();
     }
@@ -387,12 +369,7 @@ fn main() -> ! {
         {
             info!("Step {} of {}: drawing {}.", n + 1, run.len(), run[n].name);
             led.set_low();
-            let drive = run[n].drive.unwrap_or(match times[0] {
-                Some(t) if t.refresh_ms > LONG_REFRESH_MS => FORCED,
-                _ => SLOW,
-            });
-            info!("Drive: {drive:?}");
-            let result = draw(&mut panel, frame, run[n], drive);
+            let result = draw(&mut panel, frame, run[n]);
             led.set_high();
             // After a fault the panel may still have started a refresh, so keep the gap.
             last_refresh = Some(now_ms());
