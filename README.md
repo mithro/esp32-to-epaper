@@ -11,8 +11,8 @@ A **Waveshare 5.65inch e-Paper Module (F)** (600 x 448 pixels, 7 colours) on an
 | Step | State |
 |---|---|
 | 1. Wiring diagrams | drawn |
-| 2. Test firmware for the ESP32-C3 | builds and passes its host tests, **not yet run on hardware** |
-| 3. Wiring, firmware and screen confirmed on the bench | not started |
+| 2. Test firmware for the ESP32-C3 | runs, and draws on the real screen |
+| 3. Wiring, firmware and screen confirmed on the bench | ESP32-C3 wiring works. **Blue looks black and the colours are pale** |
 | 4. What the screen will show | not decided |
 
 ## Wiring

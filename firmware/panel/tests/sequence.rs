@@ -74,7 +74,7 @@ fn frame() -> Box<Frame> {
 #[test]
 fn sends_what_waveshares_driver_sends() {
     let mut panel = Panel::new(Fake::default());
-    panel.init().unwrap();
+    panel.init(0).unwrap();
     let r = panel.show(&frame()).unwrap();
     panel.sleep();
 
@@ -100,7 +100,7 @@ fn reports_each_fault_and_never_hangs() {
             fault: Some(fault),
             ..Fake::default()
         });
-        let got = panel.init().and_then(|()| panel.show(&frame()).map(drop));
+        let got = panel.init(0).and_then(|()| panel.show(&frame()).map(drop));
         assert_eq!(got, Err(fault));
         assert!(panel.bus().now < 120_000);
     }
@@ -121,20 +121,39 @@ fn packs_the_left_pixel_in_the_high_half() {
 
 #[test]
 fn test_card_has_every_colour_in_its_bar() {
-    let mut f = frame();
-    pattern::test_card(&mut f, "footer");
-    for (i, color) in Color::ALL.into_iter().enumerate() {
-        let (x0, x1) = (pattern::bar_x(i) as usize, pattern::bar_x(i + 1) as usize);
-        for x in x0.max(2)..x1.min(WIDTH - 2) {
-            assert_eq!(f.code(x, 100), color as u8, "bar {} at x {x}", color.name());
+    for shift in 0..7 {
+        let mut f = frame();
+        pattern::test_card(&mut f, shift, "footer");
+        for (i, color) in (0..7).map(|i| (i, pattern::bar_color(i, shift))) {
+            let (x0, x1) = (pattern::bar_x(i) as usize, pattern::bar_x(i + 1) as usize);
+            for x in x0.max(2)..x1.min(WIDTH - 2) {
+                assert_eq!(f.code(x, 100), color as u8, "bar {} at x {x}", color.name());
+            }
+        }
+        for (x, y) in [
+            (0, 0),
+            (WIDTH - 1, 0),
+            (0, HEIGHT - 1),
+            (WIDTH - 1, HEIGHT - 1),
+        ] {
+            assert_eq!(f.code(x, y), Color::Black as u8);
         }
     }
-    for (x, y) in [
-        (0, 0),
-        (WIDTH - 1, 0),
-        (0, HEIGHT - 1),
-        (WIDTH - 1, HEIGHT - 1),
+}
+
+#[test]
+fn encodes_the_temperature_offset() {
+    for (offset, want) in [
+        (0, "D 00"),
+        (-8, "D 08"),
+        (-1, "D 0f"),
+        (7, "D 07"),
+        (-20, "D 08"),
     ] {
-        assert_eq!(f.code(x, y), Color::Black as u8);
+        let mut panel = Panel::new(Fake::default());
+        panel.init(offset).unwrap();
+        let log = &panel.bus().log;
+        let at = log.iter().position(|l| l == "C 41").unwrap();
+        assert_eq!(log[at + 1], want);
     }
 }

@@ -8,6 +8,7 @@ fn main() {
     let mut frame = Box::new(Frame::new());
     pattern::test_card(
         &mut frame,
+        0,
         concat!("esp32-to-epaper ", env!("CARGO_PKG_VERSION")),
     );
 
