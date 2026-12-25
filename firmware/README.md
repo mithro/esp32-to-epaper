@@ -81,6 +81,7 @@ sends, made by `scripts/trace_waveshare.py`.
 | 2026-12-25 | 0.2.0 | Same | All 7 pictures drawn, each refresh 11.4 s. Setting the panel's temperature 4 degrees C lower didn't change that |
 | 2026-12-25 | 0.3.0 | Same | All 5 pictures drawn, each refresh 11.4 s |
 | 2026-12-25 | 0.4.0 | Same | Neither way gave a longer drive: 11.4 s with the temperature forced to 25 degrees C and with the 17 Hz frame rate. Blue was visible by the end of this run |
+| 2026-12-25 | 0.5.0 | Same | All 24 pictures drawn, each refresh 11.4 s. Written from a Raspberry Pi Zero W with esptool 5.7 |
 
 Waveshare gives up to 35 s for a refresh, but this panel took 11.4 s every time,
 whatever the settings, so 0.5.0 leaves the attempts at a longer drive out. Blue came back after about 18 refreshes, which fits
