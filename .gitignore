@@ -1,0 +1,16 @@
+# Local scratch space (never committed)
+tmp/
+
+# Rust
+target/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# PNG copies of the drawings (scripts/draw_wiring.py --png)
+docs/images/wiring-*.png
+
+# Git worktrees for parallel work
+.worktrees/
