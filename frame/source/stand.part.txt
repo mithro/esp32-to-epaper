@@ -1,0 +1,37 @@
+partdown 3
+part "Desk stand" {
+  material "PLA"
+  color "#3e6b66"
+  made by print(walls: 3, infill: 20)
+  or made by print(process: "SLS"), material "PA12"
+  use front = part("front.part")
+
+  param width = 80 mm in 40..140 mm "Stand width"
+  param lean = 12 deg in 5..25 deg "Frame leans back by"
+  param slot_gap = 0.5 mm in 0.2..1.5 mm "Extra room in the slot"
+  param lip = 6 mm in 3..10 mm "Front lip height"
+  param rest = 32 mm in 20..60 mm "Back rest height"
+  param foot = 42 mm in 25..80 mm "Rear foot behind the slot"
+  param t = 2.6 mm in 2..5 mm "Material thickness"
+
+  // Side view: y goes back, z goes up, origin at the front corner of the slot
+  let s = sin(lean)
+  let c = cos(lean)
+  let w = front.depth + slot_gap
+  let base = -w * s - t
+  let ry = w * c + rest * s
+  let rz = -w * s + rest * c
+  sketch side_view on yz(-width / 2) {
+    outer = polygon([
+      [-t * c, base], [foot, base], [foot, base + t], [ry + t * 1.2, rz + t * 0.2], [ry, rz], [w * c, -w * s],
+      [0, 0], [lip * s, lip * c], [lip * s - t * c, lip * c + t * s], [-t * c, t * s]])
+    // The open triangle behind the back rest saves plastic
+    inner = polygon([[w * c + t * 1.1, base + t], [foot - t * 1.6, base + t], [ry + t * 0.2, rz - t * 2.2]], corner: 1 mm)
+  }
+  profile = extrude(side_view.outer - side_view.inner, width)
+
+  frame datum = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  // Where the frame's bottom front edge sits, leaning back
+  frame cradle = place(origin: [0, 0, 0], z: [0, -c, s], x: [1, 0, 0])
+  frame print_bed = place(profile.start, at: [0, 0])
+}

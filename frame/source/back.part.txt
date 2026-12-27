@@ -1,0 +1,143 @@
+partdown 3
+part "Back cover" {
+  material "PLA"
+  color "#3e6b66"
+  made by print(walls: 3, infill: 30)
+  or made by print(process: "SLS"), material "PA12"
+
+  use epd = part("epd.part")
+  use esp = part("esp32.part")
+  use front = part("front.part")
+
+  param fit = 0.25 mm in 0.1..0.5 mm "Gap between cover and frame"
+  param squeeze = 0.1 mm in 0..0.4 mm "Pillars press the board's corners by"
+  param screw_head = 6 mm in 4..8 mm "Countersunk head diameter"
+  param screw_clear = 3.4 mm in 2.4..5 mm "Screw clearance hole"
+  param conn_pocket = 0.5 mm in 0..0.6 mm "Hollow behind the cable connector"
+  param rib_h = 1.5 mm in 0..2 mm "Stiffening rib height"
+  param hang_left = -46 mm in -52..-20 mm "Left wall screw, from the picture's middle"
+  param hang_right = 20 mm in 0..21 mm "Right wall screw, from the picture's middle"
+
+  // Inside faces of the frame's walls
+  let in_left = front.left + front.wall
+  let in_right = front.right - front.wall
+  let in_top = front.top - front.wall
+  let in_low = front.bottom + front.wall
+  let z0 = -front.inner_depth
+
+  // The plate, flush with the outside of the frame
+  sketch plate_plan on xy(z0) { outline = rect(front.right - front.left, front.top - front.bottom, center: [front.mid_x, front.mid_y], corner: front.corner) }
+  plate = extrude(plate_plan, front.skin, down: true)
+  back_edge = chamfer(edges(plate.end, plate.sides), 0.6 mm)
+
+  // Low rims inside the top and bottom walls centre the cover. They stop short of the ribbon.
+  sketch rim_plan on xy(z0 - 0.01 mm) {
+    // Leaves a gap for the wires above the ESP32
+    top_rim = rect(86 mm, 1.2 mm, center: [-15 mm, in_top - fit - 0.6 mm])
+    low_left = rect(44 mm, 1.2 mm, center: [-40 mm, in_low + fit + 0.6 mm])
+    low_right = rect(44 mm, 1.2 mm, center: [40 mm, in_low + fit + 0.6 mm])
+  }
+  rim = extrude(rim_plan, 3 mm)
+
+  // Three hooks on the narrow side. They go into the grooves as the cover slides left.
+  sketch hook_plan on xz(-(front.hook_1 - front.hook_w / 2)) {
+    hook = polygon([[in_left + fit + 1.6 mm, z0 - 0.01 mm], [in_left + fit, z0 - 0.01 mm], [in_left + fit, z0 + 0.6 mm], [in_left - 0.5 mm, z0 + 1.1 mm], [in_left - 0.5 mm, z0 + 1.75 mm], [in_left + fit + 1.6 mm, z0 + 1.75 mm]])
+  }
+  hooks = extrude(hook_plan, front.hook_w, down: true)
+  more_hooks = repeat(hooks, at: [[0, front.hook_1, 0], [0, front.hook_2, 0], [0, front.hook_3, 0]])
+
+  // Thicker pads under the two screw heads
+  let screw_at = [[front.screw_x, front.screw_top], [front.screw_x, front.screw_low]]
+  sketch pad_plan on xy(z0 - 0.01 mm) {
+    discs = repeat(circle(d: 6.1 mm), at: screw_at)
+    // Cut back on the right, because the cover goes in shifted that way
+    inside = rect(20 mm, in_top - in_low - 2 * fit, center: [in_right - 0.95 mm - 10 mm, front.mid_y])
+    pads = discs & inside
+  }
+  pads = extrude(pad_plan, front.pad_t - front.skin - 0.04 mm)
+
+  // Pillars that hold the board's four corners against the posts in the frame
+  let pillar_len = front.behind + squeeze
+  let board_holes = grid(center: [0, epd.mid_y], count: [2, 2], step: [2 * epd.hole_x, 2 * epd.hole_y])
+  sketch pillar_plan on xy(z0 - 0.01 mm) {
+    round = repeat(circle(d: 4.8 mm), at: board_holes)
+    // The two on the right are cut flat, clear of the screw posts as the cover slides
+    keep = rect(140 mm, 110 mm, center: [epd.hole_x + 1.4 mm - 70 mm, epd.mid_y])
+    pillars = round & keep
+  }
+  pillars = extrude(pillar_plan, pillar_len + 0.01 mm)
+
+  // Rests for the ESP32, chip side down. They only touch the bare ends of its board.
+  let edge_x = front.esp_x
+  let end_x = edge_x - esp.pcb_l - 0.2 mm
+  let esp_y = front.esp_y
+  let rest_h = front.inner_depth + front.esp_z - esp.pcb_t
+  let under_z = z0 + rest_h + esp.pcb_t + 0.05 mm
+  // Antenna end: a rest, a stop and a catch that this end tucks under
+  sketch end_plan on xz(-(esp_y + 4.8 mm)) {
+    catch = polygon([[end_x - 1.8 mm, z0 - 0.01 mm], [end_x + 1.7 mm, z0 - 0.01 mm], [end_x + 1.7 mm, z0 + rest_h], [end_x, z0 + rest_h], [end_x, under_z], [end_x + 0.5 mm, under_z + 0.5 mm], [end_x + 0.5 mm, under_z + 0.85 mm], [end_x - 1.8 mm, under_z + 0.85 mm]])
+  }
+  end_catch = extrude(end_plan, 3.8 mm, down: true)
+  end_catches = repeat(end_catch, at: [[0, 0, 0], [0, -13.4 mm, 0]])
+  // USB end: a rest and a springy post whose small nose clicks over the board's edge
+  sketch post_plan on xz(-(esp_y + 5.3 mm)) {
+    post = polygon([[edge_x - 0.8 mm, z0 - 0.01 mm], [edge_x + 1.3 mm, z0 - 0.01 mm], [edge_x + 1.3 mm, under_z + 0.85 mm], [edge_x + 0.4 mm, under_z + 0.85 mm], [edge_x - 0.25 mm, under_z + 0.4 mm], [edge_x + 0.15 mm, under_z], [edge_x + 0.15 mm, z0 + rest_h], [edge_x - 0.8 mm, z0 + rest_h]])
+  }
+  usb_post = extrude(post_plan, 3.2 mm, down: true)
+  usb_posts = repeat(usb_post, at: [[0, 0, 0], [0, -13.8 mm, 0]])
+  // Low cheeks beside the antenna end stop the board moving up or down
+  sketch cheek_plan on xy(z0 - 0.01 mm) {
+    cheek_a = rect(3.2 mm, 1.4 mm, center: [end_x - 0.2 mm, esp_y + esp.pcb_w / 2 + 0.9 mm])
+    cheek_b = rect(3.2 mm, 1.4 mm, center: [end_x - 0.2 mm, esp_y - esp.pcb_w / 2 - 0.9 mm])
+  }
+  cheeks = extrude(cheek_plan, rest_h + esp.pcb_t)
+
+  // Slot for the USB cable's plug, from the socket to the wide edge
+  sketch slot_plan on xy(z0 + 0.5 mm) { slot = rect(40 mm, front.slot_w, center: [edge_x + 1.35 mm + 20 mm, esp_y]) }
+  usb_slot = cut(slot_plan, depth: 6 mm)
+  // Shallow hollow under the socket itself
+  sketch socket_plan on xy(z0) { hollow = rect(7.5 mm, esp.usb_w + 1 mm, center: [edge_x - 2.15 mm, esp_y]) }
+  socket_hollow = cut(socket_plan, depth: 0.5 mm)
+  // Two openings to press the ESP32's buttons with a thin stick
+  sketch button_plan on xy(z0 + 0.5 mm) {
+    rst = rect(3 mm, 3.4 mm, center: [edge_x - 8.1 mm, esp_y + 2.4 mm], corner: 1.4 mm)
+    boot = rect(3 mm, 3.4 mm, center: [edge_x - 8.1 mm, esp_y - 3.2 mm], corner: 1.4 mm)
+  }
+  button_holes = cut(button_plan, depth: 6 mm)
+
+  // Hollow behind the tall cable connector, so that it doesn't set the depth
+  sketch conn_hollow_plan on xy(z0) { hollow = rect(17 mm, 23 mm, center: [epd.pcb_w / 2 + 2.9 mm - 8.5 mm, epd.conn_y - 0.3 mm], corner: 1.5 mm) }
+  connector_hollow = cut(conn_hollow_plan, depth: conn_pocket)
+
+  // Countersunk holes for two M3 screws
+  screws = hole(plate.bottom, at: [[front.screw_x, front.screw_top, 0], [front.screw_x, front.screw_low, 0]], d: screw_clear, countersink_d: screw_head + 0.4 mm)
+
+  // Two closed pockets with keyholes, for hanging on wall screws
+  let hang_y = 34 mm
+  let hangers = [[hang_left, hang_y], [hang_right, hang_y]]
+  let inner_pocket = front.behind - 0.7 mm
+  sketch pocket_plan on xy(z0 - 0.01 mm) { pockets = repeat(rect(12 mm, 19 mm, corner: 2 mm), at: hangers) }
+  pockets = extrude(pocket_plan, inner_pocket)
+  sketch inside_plan on xy(z0 + inner_pocket - 0.8 mm) { inside = repeat(rect(9.4 mm, 16.4 mm, corner: 1.5 mm), at: hangers) }
+  pocket_inside = cut(inside_plan, depth: inner_pocket - 0.8 mm)
+  sketch keyhole_plan on xy(z0 + 1 mm) {
+    key = circle(d: 8.4 mm, center: [0, -3.2 mm]) + slot(from: [0, -3.2 mm], to: [0, 4.6 mm], width: 4.4 mm)
+    keys = repeat(key, at: hangers)
+  }
+  keyholes = cut(keyhole_plan, depth: 6 mm)
+
+  // Shallow ribs that stiffen the thin plate, clear of the parts on the board
+  sketch rib_plan on xy(z0 - 0.01 mm) {
+    long = rect(104 mm, 1.6 mm, center: [0, -46 mm])
+    ribs = repeat(rect(1.6 mm, 26 mm), at: row(from: [-51.2 mm, -33.8 mm], to: [51.2 mm, -33.8 mm], count: 5))
+  }
+  ribs = extrude(rib_plan, rib_h)
+
+  // Vents under the ESP32's chip
+  sketch vent_plan on xy(z0 + 0.5 mm) { slots = repeat(slot(from: [0, esp_y - 5 mm], to: [0, esp_y + 5 mm], width: 1.8 mm), at: row(from: [edge_x - 18.5 mm, 0], to: [edge_x - 11.6 mm, 0], count: 3)) }
+  vents = cut(vent_plan, depth: 6 mm)
+
+  frame datum = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame esp_seat = place(origin: [front.esp_x, esp_y, front.esp_z], z: [0, 0, -1], x: [-1, 0, 0])
+  frame print_bed = place(plate.bottom, at: [0, 0])
+}

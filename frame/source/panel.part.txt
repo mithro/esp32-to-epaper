@@ -1,0 +1,35 @@
+partdown 3
+part "E-paper panel" {
+  bought
+  material "Glass"
+  color "#f3f2ec"
+  use epd = part("epd.part")
+  // Glass and the tape behind it as one solid
+  sketch glass_plan on xy { glass = rect(epd.glass_w, epd.glass_h, center: [0, epd.mid_y]) }
+  glass = extrude(glass_plan, epd.stack - 0.05 mm)
+  // The picture area, showing the panel's seven colours as bars
+  sketch bars_plan on xy(epd.stack - 0.06 mm) {
+    black = rect(epd.active_w / 7 - 0.04 mm, epd.active_h, center: [-3 * epd.active_w / 7, 0])
+    blue = rect(epd.active_w / 7 - 0.04 mm, epd.active_h, center: [-2 * epd.active_w / 7, 0])
+    green = rect(epd.active_w / 7 - 0.04 mm, epd.active_h, center: [-epd.active_w / 7, 0])
+    white = rect(epd.active_w / 7 - 0.04 mm, epd.active_h, center: [0, 0])
+    yellow = rect(epd.active_w / 7 - 0.04 mm, epd.active_h, center: [epd.active_w / 7, 0])
+    orange = rect(epd.active_w / 7 - 0.04 mm, epd.active_h, center: [2 * epd.active_w / 7, 0])
+    red = rect(epd.active_w / 7 - 0.04 mm, epd.active_h, center: [3 * epd.active_w / 7, 0])
+  }
+  bar_1 = extrude(bars_plan.black, 0.06 mm)
+  bar_2 = extrude(bars_plan.blue, 0.06 mm)
+  bar_3 = extrude(bars_plan.green, 0.06 mm)
+  bar_4 = extrude(bars_plan.white, 0.06 mm)
+  bar_5 = extrude(bars_plan.yellow, 0.06 mm)
+  bar_6 = extrude(bars_plan.orange, 0.06 mm)
+  bar_7 = extrude(bars_plan.red, 0.06 mm)
+  color bar_1 "#2b2b30"
+  color bar_2 "#3d4a86"
+  color bar_3 "#3f7a4e"
+  color bar_4 "#e9e8e0"
+  color bar_5 "#d9c24a"
+  color bar_6 "#cf7a45"
+  color bar_7 "#a8433f"
+  frame datum = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}
