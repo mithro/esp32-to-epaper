@@ -35,6 +35,11 @@ board and read the result.
 [docs/screen.md](docs/screen.md) covers the parts, the limits that Waveshare
 sets and which software supports the screen.
 
+## Frame
+
+[frame/README.md](frame/README.md) has a 3D printable frame for the screen and the ESP32-C3, 11 mm deep, with a
+desk stand. **It has not been printed yet.**
+
 ## Regenerating the drawings
 
 The scripts need only [uv](https://docs.astral.sh/uv/):

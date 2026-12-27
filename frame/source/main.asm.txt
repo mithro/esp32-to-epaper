@@ -1,0 +1,26 @@
+partdown 3
+assembly "E-paper frame" {
+  use stand = part("stand.part")
+  use front = part("front.part")
+  use back = part("back.part")
+  use epd = part("epd.part")
+  use panel = part("panel.part")
+  use esp = part("esp32.part")
+  use row_a = part("esp32_plugs.part", side: 1)
+  use row_b = part("esp32_plugs.part", side: -1)
+  use usb = part("usb_plug.part")
+
+  frame ground = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  joint desk = fixed(ground, stand.datum, same_way: true)
+  joint stands_in = fixed(stand.cradle, front.foot, same_way: true)
+  joint cover = fixed(front.datum, back.datum, same_way: true)
+  joint display = fixed(front.board_seat, epd.datum, same_way: true)
+  joint glass = fixed(epd.datum, panel.datum, same_way: true)
+  joint board = fixed(back.esp_seat, esp.datum, same_way: true)
+  joint plugs_a = fixed(esp.datum, row_a.datum, same_way: true)
+  joint plugs_b = fixed(esp.datum, row_b.datum, same_way: true)
+  joint cable = fixed(esp.socket, usb.datum, same_way: true)
+  // The cover presses the corners of the board lightly against its posts
+  fit clamp = pinched(back, epd, by: 0.15 mm)
+  check no_collisions()
+}

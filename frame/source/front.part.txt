@@ -1,0 +1,88 @@
+partdown 3
+part "Front frame" {
+  material "PLA"
+  color "#e8e2d4"
+  made by print(walls: 3, infill: 30)
+  or made by print(process: "SLS"), material "PA12"
+
+  use epd = part("epd.part")
+  use esp = part("esp32.part")
+
+  // How far the frame covers the edges of the glass. The picture starts 5.25 in at the
+  // sides, 4.6 at the top and 9.11 at the bottom.
+  param cover_sides = 4.85 mm in 1..5.25 mm "Frame covers the glass at the sides by"
+  param cover_top = 4.2 mm in 1..4.6 mm "Frame covers the glass at the top by"
+  param cover_bottom = 8.7 mm in 1..9.1 mm "Frame covers the glass at the bottom by"
+  param face = 1.2 mm in 1..3 mm "Front face thickness"
+  param glass_gap = 0.3 mm in 0.2..1 mm "Air between the frame and the glass"
+  param behind = 5.5 mm in 5..12 mm "Space behind the board"
+  param skin = 1.2 mm in 1..3 mm "Back cover thickness"
+  param wall = 1.6 mm in 1.2..3 mm "Side wall thickness"
+  param side_room = 10 mm in 8..20 mm "Room beside the board for the cable's bend"
+  param ribbon_room = 2 mm in 1.5..5 mm "Room below the board for the ribbon's fold"
+  param corner = 5 mm in 3..12 mm "Outer corner radius"
+  param boss_d = 7.2 mm in 5..9 mm "Screw post diameter"
+  param pilot_d = 2.6 mm in 2..4 mm "Hole the M3 screws cut into"
+  param nose_gap = 0.25 mm in 0.1..0.6 mm "Gap around the USB socket"
+  param pad_t = 2.4 mm in 2..4 mm "Cover thickness under the screw heads"
+
+  // Depths, all measured back from the front face at z = 0
+  let board_z = face + glass_gap + epd.stack
+  let inner_depth = board_z + epd.pcb_t + behind
+  let depth = inner_depth + skin
+  let half_w = epd.pcb_w / 2 + side_room + wall
+  let half_h = -epd.bottom + ribbon_room + wall
+  let inset = corner - max(0 mm, corner - wall - 3.2 mm) * 0.7071
+  let screw_x = half_w - inset
+  let screw_y = half_h - inset
+  let boss_end = inner_depth - (pad_t - skin)
+  let plug_recess = max(0.01 mm, wall - esp.usb_out + 0.3 mm)
+  let esp_z = -(inner_depth - esp.under)
+  let nose_top = esp_z + esp.pcb_t + esp.usb_t
+
+  // The frame, solid at first
+  sketch outline_plan on xy { outline = rect(2 * half_w, 2 * half_h, corner: corner) }
+  box = extrude(outline_plan, inner_depth, down: true)
+  // A soft edge around the front, printable face down
+  front_edge = chamfer(edges(box.top, box.sides), 1 mm)
+  // The hollow behind the face
+  sketch hollow_plan on box.bottom { hollow = rect(2 * (half_w - wall), 2 * (half_h - wall), corner: corner - wall) }
+  hollow = cut(hollow_plan, depth: inner_depth - face)
+
+  // The window. It overlaps the glass on all four sides without touching it.
+  let win_right = epd.glass_w / 2 - cover_sides
+  let win_top = epd.glass_top - cover_top
+  let win_bottom = epd.glass_bottom + cover_bottom
+  sketch window_plan on xy { window = rect(2 * win_right, win_top - win_bottom, center: [0, (win_top + win_bottom) / 2], corner: 0.6 mm) }
+  window = cut(window_plan)
+  window_edge = chamfer(edges(box.top, window, convex), 0.7 mm)
+
+  // Four posts with pins that carry the board by its own corner holes
+  let board_holes = grid(center: [0, epd.mid_y], count: [2, 2], step: [2 * epd.hole_x, 2 * epd.hole_y])
+  sketch post_plan on xy(-face + 0.01 mm) { posts = repeat(circle(d: 5 mm), at: board_holes) }
+  posts = extrude(post_plan, board_z - face + 0.01 mm, down: true)
+  sketch pin_plan on xy(-face) { pins = repeat(circle(d: epd.hole_d - 0.45 mm), at: board_holes) }
+  pins = extrude(pin_plan, board_z - face + epd.pcb_t - 0.1 mm, down: true)
+  pin_tips = chamfer(edges(pins.end), 0.4 mm)
+
+  // Four corner posts for the screws
+  let screw_at = grid(center: [0, 0], count: [2, 2], step: [2 * screw_x, 2 * screw_y])
+  sketch boss_plan on xy(-face + 0.01 mm) { bosses = repeat(circle(d: boss_d), at: screw_at) }
+  bosses = extrude(boss_plan, boss_end - face + 0.01 mm, down: true)
+  // Room above the posts for the thicker pads of the cover
+  sketch pilot_plan on xy(-(boss_end - 6.6 mm)) { pilots = repeat(circle(d: pilot_d), at: screw_at) }
+  screw_holes = cut(pilot_plan, depth: 8 mm)
+
+  // Opening for the USB socket, open to the back so that the cover closes it
+  sketch nose_plan on xy(nose_top + nose_gap) { nose = rect(wall + 2 mm, esp.usb_w + 2 * nose_gap, center: [-(half_w - wall / 2), 0]) }
+  usb_opening = cut(nose_plan, depth: 20 mm)
+  // Shallow recess outside it, so the cable's plug can go fully in
+  sketch relief_plan on xy(nose_top - esp.usb_t / 2 + 3.7 mm) { relief = rect(2 * plug_recess, 13.4 mm, center: [-half_w, 0]) }
+  plug_relief = cut(relief_plan, depth: 20 mm)
+
+  frame datum = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  // Bottom edge, in the stand. The slot has a little room in front.
+  frame foot = place(origin: [0, -half_h, 0.2 mm], z: [0, 0, 1], x: [1, 0, 0])
+  frame board_seat = place(origin: [0, 0, -board_z], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(box.top, at: [0, half_h - 5 mm])
+}

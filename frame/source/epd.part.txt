@@ -1,0 +1,83 @@
+partdown 3
+part "E-paper driver board" {
+  bought
+  material "FR4" (density: 1850 kg/m3)
+  color "#1f4f8f"
+
+  param pcb_w = 138.5 mm in 130..150 mm "Board width"
+  param pcb_h = 100.5 mm in 95..110 mm "Board height"
+  param pcb_t = 1.6 mm in 1..2 mm "Board thickness"
+  param hole_in = 2.5 mm in 2..5 mm "Hole centres in from the board's edges"
+  param hole_d = 3 mm in 2.5..4 mm "Hole diameter"
+  param glass_w = 125.4 mm in 120..130 mm "Glass width"
+  param glass_h = 99.5 mm in 95..105 mm "Glass height"
+  param stack = 1.2 mm in 0.9..2.5 mm "Front of the glass to the front of the board"
+  param active_w = 114.9 mm in 110..120 mm "Picture width"
+  param active_h = 85.79 mm in 80..90 mm "Picture height"
+  param border_top = 4.6 mm in 3..8 mm "Glass above the picture"
+  param conn_h = 5.5 mm in 4..8 mm "Cable connector height above the board"
+  param conn_out = 4 mm in 0..5 mm "Cable connector past the board's edge"
+  param conn_down = 48.5 mm in 40..60 mm "Connector centre below the top edge"
+  param plug_out = 2 mm in 0..4 mm "Cable plug past the connector"
+  param wire_bend = 3.5 mm in 2..10 mm "Room for the cable to bend past its plug"
+
+  // Origin: middle of the picture, on the front of the board. Parts on the back face -Z.
+  let border_bottom = glass_h - active_h - border_top
+  let mid_y = -(border_bottom - border_top) / 2
+  let top = mid_y + pcb_h / 2
+  let bottom = mid_y - pcb_h / 2
+  let glass_top = active_h / 2 + border_top
+  let glass_bottom = -(active_h / 2 + border_bottom)
+  let hole_x = pcb_w / 2 - hole_in
+  let hole_y = pcb_h / 2 - hole_in
+  let conn_y = top - conn_down
+
+  sketch board_plan on xy {
+    outline = rect(pcb_w, pcb_h, center: [0, mid_y])
+    holes = repeat(circle(d: hole_d), at: grid(center: [0, mid_y], count: [2, 2], step: [2 * hole_x, 2 * hole_y]))
+  }
+  board = extrude(board_plan.outline - board_plan.holes, pcb_t, down: true)
+
+  // Cable connector, its pins, the plug in it and the bend of the wires
+  sketch conn_plan on xy(-pcb_t + 0.01 mm) { conn = rect(8.5 mm + conn_out, 21.4 mm, center: [pcb_w / 2 + (conn_out - 8.5 mm) / 2, conn_y]) }
+  connector = extrude(conn_plan, conn_h + 0.01 mm, down: true)
+  color connector "#ece8dc"
+  sketch lead_plan on xy(-pcb_t + 0.01 mm) { leads = rect(2.7 mm, 15 mm, center: [pcb_w / 2 - 9.8 mm, conn_y]) }
+  leads = extrude(lead_plan, 0.8 mm, down: true)
+  color leads "#c4c8cc"
+  sketch plug_plan on xy(-pcb_t - 0.5 mm) { plug = rect(plug_out + 0.1 mm, 18 mm, center: [pcb_w / 2 + conn_out + plug_out / 2 - 0.05 mm, conn_y]) }
+  plug = extrude(plug_plan, 4.5 mm, down: true)
+  color plug "#f4f1e8"
+  sketch wire_plan on xy(-pcb_t - 2 mm) { wires = rect(wire_bend + 0.1 mm, 15.4 mm, center: [pcb_w / 2 + conn_out + plug_out + wire_bend / 2 - 0.05 mm, conn_y]) }
+  wires = extrude(wire_plan, 1.5 mm, down: true)
+  color wires "#e07a3f"
+
+  // rough: the ribbon where it folds round the bottom edge, and its socket
+  sketch fold_plan on yz(-11.5 mm) {
+    fold = polygon([[bottom + 0.01 mm, stack * 0.4], [bottom - 1.2 mm, stack * 0.2], [bottom - 1.2 mm, -pcb_t - 0.6 mm], [bottom + 19 mm, -pcb_t - 1.6 mm], [bottom + 19 mm, -pcb_t + 0.01 mm], [bottom + 0.01 mm, -pcb_t + 0.01 mm]])
+  }
+  ribbon = extrude(fold_plan, 23 mm)
+  color ribbon "#c8862f"
+  sketch socket_plan on xy(-pcb_t + 0.01 mm) { socket = rect(16.8 mm, 6.6 mm, center: [-1.15 mm, top - 78.5 mm]) }
+  socket = extrude(socket_plan, 2.4 mm, down: true)
+  color socket "#ddd9cf"
+
+  // rough: the other parts on the back, sized from a photo, heights guessed high
+  sketch chip_plan on xy(-pcb_t + 0.01 mm) {
+    chip = rect(8 mm, 6.8 mm, center: [29.15 mm, top - 75.1 mm])
+    coil = rect(4 mm, 5.8 mm, center: [-6.25 mm, top - 60.6 mm])
+    diodes = repeat(rect(1.9 mm, 5 mm), at: row(from: [5.55 mm, top - 60.5 mm], to: [-2.15 mm, top - 60.5 mm], count: 3))
+    small_a = repeat(rect(1.1 mm, 2.4 mm), at: grid(center: [1.2 mm, top - 68.6 mm], count: [6, 2], step: [2 mm, 4.1 mm]))
+    small_b = repeat(rect(2.4 mm, 1.2 mm), at: grid(center: [29 mm, top - 63.4 mm], count: [2, 5], step: [8.2 mm, 2.5 mm]))
+  }
+  chip = extrude(chip_plan.chip, 1.6 mm, down: true)
+  coil = extrude(chip_plan.coil, 3.5 mm, down: true)
+  diodes = extrude(chip_plan.diodes, 1.5 mm, down: true)
+  small = extrude(chip_plan.small_a + chip_plan.small_b, 1.2 mm, down: true)
+  color chip "#1b1d20"
+  color coil "#3a3d42"
+  color diodes "#1b1d20"
+  color small "#b9a27e"
+
+  frame datum = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}
