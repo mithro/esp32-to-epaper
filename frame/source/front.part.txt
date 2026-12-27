@@ -26,8 +26,12 @@ part "Front frame" {
   param corner = 3 mm in 2..4 mm "Outer corner radius"
   param boss_d = 7.2 mm in 7..7.4 mm "Screw post diameter"
   param pilot_d = 2.6 mm in 2..4 mm "Hole the M3 screws cut into"
-  param nose_gap = 0.25 mm in 0.1..0.6 mm "Gap around the USB socket"
-  param esp_y = 12 mm in 10..13 mm "ESP32 above the middle of the picture by"
+  param nose_gap = 0.4 mm in 0.2..0.8 mm "Gap around the USB plug"
+  param esp_x = 58.3 mm in 50..59 mm "ESP32 USB edge, right of the picture's middle by"
+  param esp_y = 17.6 mm in 17..17.8 mm "ESP32 above the picture's middle by"
+  param tail_gap = 1.2 mm in 1..3 mm "Room between the screen's board and the ESP32 for pin tails"
+  param plug_w = 12.35 mm in 10..12.6 mm "USB plug body width"
+  param plug_t = 6.5 mm in 5..7 mm "USB plug body thickness"
   param pad_t = 2.4 mm in 2..4 mm "Cover thickness under the screw heads"
 
   // Depths, all measured back from the front face at z = 0
@@ -45,15 +49,16 @@ part "Front frame" {
   let screw_x = right - wall - 3.5 mm
   let screw_top = top - wall - 3.2 mm
   let screw_low = bottom + wall + 3.2 mm
-  // Hooks of the cover, in the narrow side wall. They stay clear of the ESP32's socket.
+  // Hooks of the cover, in the narrow side wall.
   let hook_w = 10 mm
   let hook_1 = 36 mm
-  let hook_2 = -12 mm
+  let hook_2 = -2 mm
   let hook_3 = -40 mm
   let boss_end = inner_depth - (pad_t - skin)
-  let plug_recess = max(0.01 mm, wall - esp.usb_out + 0.3 mm)
-  let esp_z = -(inner_depth - esp.under)
-  let nose_top = esp_z + esp.pcb_t + esp.usb_t
+  // The ESP32 lies with its chip towards the cover, so that the cable's plug fits behind the board
+  let esp_z = -(board_z + epd.pcb_t + tail_gap)
+  let usb_z = esp_z - esp.pcb_t - esp.usb_t / 2
+  let slot_w = plug_w + 2 * nose_gap
 
   // The frame, solid at first
   sketch outline_plan on xy { outline = rect(right - left, top - bottom, center: [mid_x, mid_y], corner: corner) }
@@ -96,12 +101,9 @@ part "Front frame" {
   sketch notch_plan on xy(-face) { notch = rect(30 mm, 2 * ribbon_notch, center: [0, bottom + wall]) }
   notch = cut(notch_plan, depth: board_z - face + epd.pcb_t + 2.2 mm)
 
-  // Opening for the USB socket, open to the back so that the cover closes it
-  sketch nose_plan on xy(nose_top + nose_gap) { nose = rect(wall + 2 mm, esp.usb_w + 2 * nose_gap, center: [left + wall / 2, esp_y]) }
-  usb_opening = cut(nose_plan, depth: 20 mm)
-  // Shallow recess outside it, so the cable's plug can go fully in
-  sketch relief_plan on xy(nose_top - esp.usb_t / 2 + 3.7 mm) { relief = rect(2 * plug_recess, 13.4 mm, center: [left, esp_y]) }
-  plug_relief = cut(relief_plan, depth: 20 mm)
+  // Opening in the wide edge for the cable's plug, open to the back. The cover has the rest of the slot.
+  sketch slot_plan on xy(usb_z + plug_t / 2 + 0.3 mm) { slot = rect(2 * wall + 1 mm, slot_w, center: [right, esp_y]) }
+  usb_slot = cut(slot_plan, depth: 20 mm)
 
   frame datum = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
   // Bottom edge, in the stand. The slot has a little room in front.

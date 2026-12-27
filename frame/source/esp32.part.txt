@@ -10,13 +10,12 @@ part "ESP32-C3 SuperMini" {
   param usb_out = 1.5 mm in 0..3 mm "USB socket past the board's edge"
   param usb_w = 9 mm in 8.5..10 mm "USB socket width"
   param usb_t = 3.25 mm in 3..3.6 mm "USB socket height above the board"
-  // why: with the grooves in the cover, tails trimmed to about 1 mm have room
-  param under = 1 mm in 0.8..5 mm "ESP32 board sits above the cover by"
-  param tail = 1.2 mm in 0.5..3 mm "Pin tails under the ESP32 board"
+  // why: assumes the pin tails are trimmed to 1 mm
+  param tail = 1 mm in 0.5..3 mm "Pin tails under the ESP32 board"
   param row = 15.24 mm in 15..16 mm "Pin rows, centre to centre"
   param first_pin = 1.52 mm in 1..3 mm "First pin to the USB end"
   param plug_len = 14 mm in 11..16 mm "Length of the plugs on the ESP32 pins"
-  param wire_bend = 5 mm in 3..10 mm "Room for the wires to bend past the plugs"
+  param wire_bend = 4.5 mm in 3..10 mm "Room for the wires to bend past the plugs"
 
   // Board: origin at the middle of the USB edge, on the underside. Chips face +Z.
   sketch board_plan on xy { outline = rect(pcb_l, pcb_w, center: [pcb_l / 2, 0], corner: 0.5 mm) }
@@ -29,7 +28,7 @@ part "ESP32-C3 SuperMini" {
   color usb "#c4c8cc"
 
   // rough: buttons, chip and antenna as plain blocks
-  sketch button_plan on xy(pcb_t) { buttons = repeat(rect(3 mm, 4 mm), at: [[8.6 mm, 3 mm], [8.6 mm, -3 mm]]) }
+  sketch button_plan on xy(pcb_t) { buttons = repeat(rect(3 mm, 4 mm), at: [[8.1 mm, 2.4 mm], [8.1 mm, -3.2 mm]]) }
   buttons = extrude(button_plan, 2 mm)
   color buttons "#e6e6e6"
   sketch chip_plan on xy(pcb_t) { chip = rect(5 mm, 5 mm, center: [14.2 mm, 0], turn: 45 deg) }
@@ -56,8 +55,8 @@ part "ESP32-C3 SuperMini" {
     both = arm + mirror(arm, across: x)
   }
   arms = extrude(arm_plan, 0.64 mm)
-  color tails "#d8b450"
-  color arms "#d8b450"
+  color tails "#c9ccd0"
+  color arms "#c9ccd0"
 
   let plug_start = row / 2 + 1.5 mm + 2.54 mm
   let plug_end = plug_start + plug_len

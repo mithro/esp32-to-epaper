@@ -1,0 +1,31 @@
+partdown 3
+part "Plugs on the lower pins" {
+  bought
+  material "PVC" (density: 1300 kg/m3)
+  color "#1d1f22"
+  use esp = part("esp32.part")
+  // One black housing on each pin in use, as on the screen's own cable
+  let mid = -(esp.plug_start + esp.plug_len / 2)
+  let tail = -(esp.plug_end + esp.wire_bend / 2 - 0.1 mm)
+  sketch cs_plan on xy(esp.pcb_t + 0.02 mm) { box = rect(2.5 mm, esp.plug_len, center: [esp.first_pin + 0 * 2.54 mm, mid]) }
+  cs = extrude(cs_plan, 2.5 mm)
+  sketch cs_wire_plan on xy(esp.pcb_t + 0.6 mm) { wire = rect(1.3 mm, esp.wire_bend, center: [esp.first_pin + 0 * 2.54 mm, tail]) }
+  cs_wire = extrude(cs_wire_plan, 1.3 mm)
+  color cs_wire "#f08a3c"
+  sketch dc_plan on xy(esp.pcb_t + 0.02 mm) { box = rect(2.5 mm, esp.plug_len, center: [esp.first_pin + 1 * 2.54 mm, mid]) }
+  dc = extrude(dc_plan, 2.5 mm)
+  sketch dc_wire_plan on xy(esp.pcb_t + 0.6 mm) { wire = rect(1.3 mm, esp.wire_bend, center: [esp.first_pin + 1 * 2.54 mm, tail]) }
+  dc_wire = extrude(dc_wire_plan, 1.3 mm)
+  color dc_wire "#1f8a5b"
+  sketch rst_plan on xy(esp.pcb_t + 0.02 mm) { box = rect(2.5 mm, esp.plug_len, center: [esp.first_pin + 2 * 2.54 mm, mid]) }
+  rst = extrude(rst_plan, 2.5 mm)
+  sketch rst_wire_plan on xy(esp.pcb_t + 0.6 mm) { wire = rect(1.3 mm, esp.wire_bend, center: [esp.first_pin + 2 * 2.54 mm, tail]) }
+  rst_wire = extrude(rst_wire_plan, 1.3 mm)
+  color rst_wire "#f2f2ee"
+  sketch busy_plan on xy(esp.pcb_t + 0.02 mm) { box = rect(2.5 mm, esp.plug_len, center: [esp.first_pin + 5 * 2.54 mm, mid]) }
+  busy = extrude(busy_plan, 2.5 mm)
+  sketch busy_wire_plan on xy(esp.pcb_t + 0.6 mm) { wire = rect(1.3 mm, esp.wire_bend, center: [esp.first_pin + 5 * 2.54 mm, tail]) }
+  busy_wire = extrude(busy_wire_plan, 1.3 mm)
+  color busy_wire "#7a3fc0"
+  frame datum = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

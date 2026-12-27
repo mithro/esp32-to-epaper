@@ -17,7 +17,7 @@ part "E-paper driver board" {
   param border_top = 4.6 mm in 3..8 mm "Glass above the picture"
   param conn_h = 5.5 mm in 4..8 mm "Cable connector height above the board"
   param conn_out = 0.2 mm in 0..5 mm "Cable connector past the board's edge"
-  param conn_down = 48.5 mm in 40..60 mm "Connector centre below the top edge"
+  param conn_down = 49.2 mm in 40..60 mm "Connector centre below the top edge"
   param plug_out = 2 mm in 0..4 mm "Cable plug past the connector"
   param wire_bend = 3.5 mm in 2..10 mm "Room for the cable to bend past its plug"
 
@@ -39,7 +39,7 @@ part "E-paper driver board" {
   board = extrude(board_plan.outline - board_plan.holes, pcb_t, down: true)
 
   // Cable connector, its pins, the plug in it and the bend of the wires
-  sketch conn_plan on xy(-pcb_t + 0.01 mm) { conn = rect(8.5 mm + conn_out, 21.4 mm, center: [pcb_w / 2 + (conn_out - 8.5 mm) / 2, conn_y]) }
+  sketch conn_plan on xy(-pcb_t + 0.01 mm) { conn = rect(8.5 mm + conn_out, 22 mm, center: [pcb_w / 2 + (conn_out - 8.5 mm) / 2, conn_y]) }
   connector = extrude(conn_plan, conn_h + 0.01 mm, down: true)
   color connector "#ece8dc"
   sketch lead_plan on xy(-pcb_t + 0.01 mm) { leads = rect(2.7 mm, 15 mm, center: [pcb_w / 2 - 9.8 mm, conn_y]) }
@@ -48,9 +48,31 @@ part "E-paper driver board" {
   sketch plug_plan on xy(-pcb_t - 0.5 mm) { plug = rect(plug_out + 0.1 mm, 18 mm, center: [pcb_w / 2 + conn_out + plug_out / 2 - 0.05 mm, conn_y]) }
   plug = extrude(plug_plan, 4.5 mm, down: true)
   color plug "#f4f1e8"
-  sketch wire_plan on xy(-pcb_t - 2 mm) { wires = rect(wire_bend + 0.1 mm, 15.4 mm, center: [pcb_w / 2 + conn_out + plug_out + wire_bend / 2 - 0.05 mm, conn_y]) }
-  wires = extrude(wire_plan, 1.5 mm, down: true)
-  color wires "#e07a3f"
+  // The eight wires, in the colours of the cable that comes with the screen
+  sketch busy_plan on xy(-pcb_t - 2 mm) { wire = rect(wire_bend + 0.1 mm, 1.3 mm, center: [pcb_w / 2 + conn_out + plug_out + wire_bend / 2 - 0.05 mm, conn_y + 7 mm]) }
+  busy = extrude(busy_plan, 1.3 mm, down: true)
+  color busy "#7a3fc0"
+  sketch rst_plan on xy(-pcb_t - 2 mm) { wire = rect(wire_bend + 0.1 mm, 1.3 mm, center: [pcb_w / 2 + conn_out + plug_out + wire_bend / 2 - 0.05 mm, conn_y + 5 mm]) }
+  rst = extrude(rst_plan, 1.3 mm, down: true)
+  color rst "#f2f2ee"
+  sketch dc_plan on xy(-pcb_t - 2 mm) { wire = rect(wire_bend + 0.1 mm, 1.3 mm, center: [pcb_w / 2 + conn_out + plug_out + wire_bend / 2 - 0.05 mm, conn_y + 3 mm]) }
+  dc = extrude(dc_plan, 1.3 mm, down: true)
+  color dc "#1f8a5b"
+  sketch cs_plan on xy(-pcb_t - 2 mm) { wire = rect(wire_bend + 0.1 mm, 1.3 mm, center: [pcb_w / 2 + conn_out + plug_out + wire_bend / 2 - 0.05 mm, conn_y + 1 mm]) }
+  cs = extrude(cs_plan, 1.3 mm, down: true)
+  color cs "#f08a3c"
+  sketch clk_plan on xy(-pcb_t - 2 mm) { wire = rect(wire_bend + 0.1 mm, 1.3 mm, center: [pcb_w / 2 + conn_out + plug_out + wire_bend / 2 - 0.05 mm, conn_y + -1 mm]) }
+  clk = extrude(clk_plan, 1.3 mm, down: true)
+  color clk "#f2cc1d"
+  sketch din_plan on xy(-pcb_t - 2 mm) { wire = rect(wire_bend + 0.1 mm, 1.3 mm, center: [pcb_w / 2 + conn_out + plug_out + wire_bend / 2 - 0.05 mm, conn_y + -3 mm]) }
+  din = extrude(din_plan, 1.3 mm, down: true)
+  color din "#2447b5"
+  sketch gnd_plan on xy(-pcb_t - 2 mm) { wire = rect(wire_bend + 0.1 mm, 1.3 mm, center: [pcb_w / 2 + conn_out + plug_out + wire_bend / 2 - 0.05 mm, conn_y + -5 mm]) }
+  gnd = extrude(gnd_plan, 1.3 mm, down: true)
+  color gnd "#26282c"
+  sketch vcc_plan on xy(-pcb_t - 2 mm) { wire = rect(wire_bend + 0.1 mm, 1.3 mm, center: [pcb_w / 2 + conn_out + plug_out + wire_bend / 2 - 0.05 mm, conn_y + -7 mm]) }
+  vcc = extrude(vcc_plan, 1.3 mm, down: true)
+  color vcc "#d8232a"
 
   // rough: the ribbon where it folds round the bottom edge, and its socket
   sketch fold_plan on yz(-11.5 mm) {

@@ -6,8 +6,8 @@ assembly "E-paper frame" {
   use epd = part("epd.part")
   use panel = part("panel.part")
   use esp = part("esp32.part")
-  use row_a = part("esp32_plugs.part", side: 1)
-  use row_b = part("esp32_plugs.part", side: -1)
+  use row_a = part("plugs_up.part")
+  use row_b = part("plugs_down.part")
   use usb = part("usb_plug.part")
 
   frame ground = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
