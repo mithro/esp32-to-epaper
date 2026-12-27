@@ -10,8 +10,9 @@ part "ESP32-C3 SuperMini" {
   param usb_out = 1.5 mm in 0..3 mm "USB socket past the board's edge"
   param usb_w = 9 mm in 8.5..10 mm "USB socket width"
   param usb_t = 3.25 mm in 3..3.6 mm "USB socket height above the board"
-  // why: assumes the pin tails are trimmed to about 1 mm. For headers on the underside, set 2.8 mm
-  param under = 1.5 mm in 1..5 mm "Room under the ESP32 for pin tails"
+  // why: with the grooves in the cover, tails trimmed to about 1 mm have room
+  param under = 1 mm in 0.8..5 mm "ESP32 board sits above the cover by"
+  param tail = 1.2 mm in 0.5..3 mm "Pin tails under the ESP32 board"
   param row = 15.24 mm in 15..16 mm "Pin rows, centre to centre"
   param first_pin = 1.52 mm in 1..3 mm "First pin to the USB end"
   param plug_len = 14 mm in 11..16 mm "Length of the plugs on the ESP32 pins"
@@ -45,11 +46,11 @@ part "ESP32-C3 SuperMini" {
   }
   headers = extrude(header_plan, 2.54 mm)
   color headers "#17191c"
-  sketch elbow_plan on xy(-(under - 0.3 mm)) {
+  sketch elbow_plan on xy(-tail) {
     one = repeat(rect(0.64 mm, 0.64 mm), at: row(from: [first_pin, row / 2], to: [first_pin + 7 * 2.54 mm, row / 2], count: 8))
     both = one + mirror(one, across: x)
   }
-  tails = extrude(elbow_plan, under - 0.3 mm + pcb_t + 1.59 mm)
+  tails = extrude(elbow_plan, tail + pcb_t + 1.59 mm)
   sketch arm_plan on xy(pcb_t + 0.95 mm) {
     arm = repeat(rect(0.64 mm, 3.8 mm), at: row(from: [first_pin, row / 2 + 1.6 mm], to: [first_pin + 7 * 2.54 mm, row / 2 + 1.6 mm], count: 8))
     both = arm + mirror(arm, across: x)

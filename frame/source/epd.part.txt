@@ -16,7 +16,7 @@ part "E-paper driver board" {
   param active_h = 85.79 mm in 80..90 mm "Picture height"
   param border_top = 4.6 mm in 3..8 mm "Glass above the picture"
   param conn_h = 5.5 mm in 4..8 mm "Cable connector height above the board"
-  param conn_out = 4 mm in 0..5 mm "Cable connector past the board's edge"
+  param conn_out = 0.2 mm in 0..5 mm "Cable connector past the board's edge"
   param conn_down = 48.5 mm in 40..60 mm "Connector centre below the top edge"
   param plug_out = 2 mm in 0..4 mm "Cable plug past the connector"
   param wire_bend = 3.5 mm in 2..10 mm "Room for the cable to bend past its plug"
@@ -54,7 +54,7 @@ part "E-paper driver board" {
 
   // rough: the ribbon where it folds round the bottom edge, and its socket
   sketch fold_plan on yz(-11.5 mm) {
-    fold = polygon([[bottom + 0.01 mm, stack * 0.4], [bottom - 1.2 mm, stack * 0.2], [bottom - 1.2 mm, -pcb_t - 0.6 mm], [bottom + 19 mm, -pcb_t - 1.6 mm], [bottom + 19 mm, -pcb_t + 0.01 mm], [bottom + 0.01 mm, -pcb_t + 0.01 mm]])
+    fold = polygon([[bottom + 0.01 mm, stack * 0.4], [bottom - 0.6 mm, stack * 0.2], [bottom - 0.6 mm, -pcb_t - 0.6 mm], [bottom + 19 mm, -pcb_t - 1.6 mm], [bottom + 19 mm, -pcb_t + 0.01 mm], [bottom + 0.01 mm, -pcb_t + 0.01 mm]])
   }
   ribbon = extrude(fold_plan, 23 mm)
   color ribbon "#c8862f"
