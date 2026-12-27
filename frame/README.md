@@ -58,9 +58,10 @@ with your measured sizes, or change the STEP files in another CAD program.
 
 - The ESP32 has right angle pin headers on the side of its USB socket, pointing out over both long edges: the kind with straight
   pins out of the black strip, and the bent ends soldered into the board.
-- The pins' tails under the board are trimmed to about 1. For untrimmed tails of up to 2.3, set `tail` to 2.3 in `esp32.part.txt`,
+- The pins' tails under the board are trimmed to 1 or less. Longer than 1.2 would touch the screen's board. For untrimmed tails of up to 2.3, set `tail` to 2.3 in `esp32.part.txt`,
   `tail_gap` to 2.5 in `front.part.txt`, and add 1.3 to `behind` there.
 - The cable ends in single black plugs, up to 14 long.
+- Wi-Fi reaches far enough with the ESP32's antenna 2 to 3 from the screen's board, which may shorten its range.
 - The brass standoffs in the corners of the screen's board come off.
 
 ## Printing
