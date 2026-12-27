@@ -2,6 +2,12 @@
 
 Read from the boards on 2026-12-25.
 
+| Front | Back |
+|---|---|
+| ![The screen from the front](images/screen-front.png) | ![The screen from the back](images/screen-back.png) |
+
+Photos: Waveshare.
+
 | Part | What it is | Read from |
 |---|---|---|
 | 5.65inch e-Paper Module (F) | The screen on its own driver board. 7 colours, 600 x 448 pixels | Board printing |

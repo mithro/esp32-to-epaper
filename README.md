@@ -50,13 +50,14 @@ uv run scripts/draw_wiring.py
 
 ## Licence
 
-Apache 2.0. See [LICENSE](LICENSE). Two pictures in `scripts/img/`, which the
-drawings embed, are **not covered by it**: they are shops' product pictures.
+Apache 2.0. See [LICENSE](LICENSE). Some pictures are **not covered by it**: two in `scripts/img/`, which the
+drawings embed, and the two photos of the screen in `docs/images/`, which are also under the wiring in `frame/images/`.
 
 | Picture | Source |
 |---|---|
 | `esp32_top.png` | ProtoSupplies' picture of the ESP32-C3 SuperMini, straightened |
 | `pi.png` | A product picture of the Raspberry Pi Zero W, source not recorded |
+| `docs/images/screen-front.png`, `screen-back.png` | Waveshare's product pictures of the 5.65inch e-Paper Module (F), cropped |
 | `screen_back.jpg` | Own photo of the screen board, straightened and cut out |
 
 Replace the first two with own photos before making this repository public.
